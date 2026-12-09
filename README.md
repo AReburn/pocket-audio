@@ -40,7 +40,8 @@ The microphone only works over HTTPS (or localhost), so use the deployed Pages b
 2. Share → **Add to Home Screen**.
 3. Launch from the home screen icon. Allow microphone access when the Tuner or Analyzer asks.
 
-Known PWA limits: audio stops when the screen locks or the app is backgrounded.
+Known PWA limits: audio stops when the screen locks or the app is backgrounded. The screen is kept awake while a tab
+is running (where iOS allows it), and after a call or Siri the Metronome and Tone stay stopped until you tap Start again.
 
 ## Project layout
 
