@@ -26,11 +26,21 @@ class FakeDocument extends EventTarget {
   }
 }
 
+class FakeSession extends EventTarget {
+  type = 'auto';
+  state = 'inactive';
+  setState(s: string): void {
+    this.state = s;
+    this.dispatchEvent(new Event('statechange'));
+  }
+}
+
 function setup() {
   const contexts: FakeContext[] = [];
   const win = new EventTarget();
   const doc = new FakeDocument();
-  const audioSession = { type: 'auto' };
+  const audioSession = new FakeSession();
+  const mediaDevices = new EventTarget();
   const prime = vi.fn();
   const lc = createAudioLifecycle({
     createContext: () => {
@@ -41,12 +51,13 @@ function setup() {
     window: win,
     document: doc,
     audioSession,
+    mediaDevices,
     prime,
   });
   lc.install();
   const tap = () => win.dispatchEvent(new Event('pointerdown'));
   const flush = () => new Promise((r) => setTimeout(r, 0));
-  return { lc, contexts, win, doc, audioSession, prime, tap, flush };
+  return { lc, contexts, win, doc, audioSession, mediaDevices, prime, tap, flush };
 }
 
 describe('audio lifecycle', () => {
@@ -126,6 +137,33 @@ describe('audio lifecycle', () => {
     c.allowResume = true;
     tap();
     await flush();
+    expect(lc.state.value).toBe('running');
+  });
+
+  it('reports an audio session interruption even while the context claims to run (#34)', async () => {
+    const { lc, audioSession, flush } = setup();
+    await lc.resume();
+    audioSession.setState('active');
+    expect(lc.state.value).toBe('running');
+
+    audioSession.setState('interrupted'); // a call or Siri on iOS
+    await flush();
+    expect(lc.state.value).toBe('interrupted');
+
+    audioSession.setState('active');
+    await flush();
+    expect(lc.state.value).toBe('running');
+  });
+
+  it('re-checks and resumes on an audio route change (#34)', async () => {
+    const { lc, mediaDevices, flush } = setup();
+    const c = (await lc.resume()) as FakeContext;
+    // Unplugging headphones can leave the context suspended without a statechange we act on.
+    c.state = 'suspended';
+    const calls = c.resumeCalls;
+    mediaDevices.dispatchEvent(new Event('devicechange'));
+    await flush();
+    expect(c.resumeCalls).toBe(calls + 1);
     expect(lc.state.value).toBe('running');
   });
 

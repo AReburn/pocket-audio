@@ -4,8 +4,14 @@
  * tap-to-read cursor (#29).
  *
  * Signal path: mic source → AnalyserNode (fftSize 8192, Blackman window
- * built in). Nothing is connected to the speakers. The mic is held only while
- * listening and is released when the tab is left (`useMic` unmounts).
+ * built in) → gain 0 → tab bus. The muted connection only keeps Safari
+ * pulling the analyser (WebKit may stop updating an AnalyserNode with no
+ * outputs); nothing is audible. Same pattern as the Tuner's worklet. The mic
+ * is held only while listening and is released when the tab is left.
+ *
+ * Interruptions (#34): while audio or the mic is interrupted the display
+ * pauses (blank, "Paused") and carries on by itself; if the mic track ends it
+ * drops to stopped. See src/audio/interruptions.ts.
  *
  * The canvas loop reads the analyser once per frame; readouts are signals
  * updated ~10×/s, bound straight into the JSX, so the component itself does
@@ -17,15 +23,16 @@
  */
 import { useSignal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { resumeAudio } from '../../audio/context';
+import { resumeAudio, useAudioState } from '../../audio/context';
+import { listenStatus, pausedMessage } from '../../audio/interruptions';
 import { useMic } from '../../audio/mic';
 import { levelAtFrequency, logFrequency, logPosition } from '../../dsp/fft';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, MicNotice, Segmented, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
+import { AudioPrompt, MicNotice, Segmented, StatusNote, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
 import { formatDb, formatDbAbove, formatHz, formatHzShort, formatNoteReading } from './format';
 import { GridCache, drawSpectrum, plotArea, type SpectrumOverlay } from './spectrumView';
-import { useWakeLock } from '../lifecycle';
+import { useTabScope, useWakeLock } from '../lifecycle';
 import './Analyzer.css';
 
 type AnalyzerView = 'spectrum';
@@ -74,8 +81,10 @@ export function Analyzer() {
   const [view, setView] = useState<AnalyzerView>('spectrum');
   const [listening, setListening] = useState(false);
   const [cursorHz, setCursorHz] = useState<number | null>(null);
+  const scope = useTabScope();
   const mic = useMic(listening);
-  useWakeLock(listening);
+  const run = listenStatus(listening, mic, useAudioState());
+  useWakeLock(run !== 'off');
 
   const engine = useMemo(() => new SpectrumEngine(bandsPerOctave), []);
   engine.setBandsPerOctave(bandsPerOctave);
@@ -98,24 +107,39 @@ export function Analyzer() {
   const peakTick = useRef<HTMLDivElement>(null);
   const lastPublish = useRef(-Infinity);
 
-  // Mic → analyser. The analyser has no outputs: nothing reaches the speakers.
+  // Mic → analyser → gain 0 → tab bus: silent, but keeps WebKit pulling the analyser.
   const source = mic.source;
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   useEffect(() => {
     if (!source) return;
-    const analyser = source.context.createAnalyser();
-    analyser.fftSize = FFT_SIZE;
-    analyser.smoothingTimeConstant = SMOOTHING;
-    source.connect(analyser);
-    engine.attach(analyser);
+    const ctx = source.context;
+    const node = ctx.createAnalyser();
+    node.fftSize = FFT_SIZE;
+    node.smoothingTimeConstant = SMOOTHING;
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    source.connect(node);
+    node.connect(mute).connect(scope.output());
+    setAnalyser(node);
     return () => {
-      engine.detach();
+      setAnalyser(null);
       try {
-        source.disconnect(analyser);
+        source.disconnect(node);
       } catch {
         // Already disconnected when the mic handle was stopped first.
       }
+      node.disconnect();
+      mute.disconnect();
     };
   }, [source]);
+
+  // Read it only while live: a suspended context leaves a frozen spectrum that would look current.
+  const live = run === 'live' && analyser !== null;
+  useEffect(() => {
+    if (!live || !analyser) return;
+    engine.attach(analyser);
+    return () => engine.detach();
+  }, [analyser, live]);
 
   const publish = () => {
     const on = engine.running;
@@ -157,13 +181,15 @@ export function Analyzer() {
         publish();
       }
     },
-    { animate: !!source },
+    { animate: live },
   );
 
   const toggle = () => {
+    if (run !== 'off') return setListening(false);
     // Resume inside the tap: iOS only starts audio from a user gesture.
-    if (!listening) void resumeAudio().catch(() => {});
-    setListening(!listening);
+    void resumeAudio().catch(() => {});
+    if (listening) mic.retry(); // the mic failed or ended: open it again
+    else setListening(true);
   };
 
   // Tap or drag on the graph to place the read-out cursor; tap it again to clear it.
@@ -210,12 +236,13 @@ export function Analyzer() {
     <section class="analyzer">
       <header class="an-header">
         <h1>Analyzer</h1>
-        <button type="button" class="button an-start" aria-pressed={listening} onClick={toggle}>
-          {!listening ? 'Start' : mic.status === 'requesting' ? 'Starting…' : 'Stop'}
+        <button type="button" class="button an-start" aria-pressed={run !== 'off'} onClick={toggle}>
+          {run === 'off' ? 'Start' : run === 'starting' ? 'Starting…' : 'Stop'}
         </button>
       </header>
 
       <AudioPrompt />
+      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
       {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
 
       <div class="an-readout">

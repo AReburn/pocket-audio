@@ -23,6 +23,7 @@ const lifecycle: AudioLifecycle<AudioContext> = createAudioLifecycle<AudioContex
   window: typeof window === 'undefined' ? undefined : window,
   document: typeof document === 'undefined' ? undefined : document,
   audioSession: typeof navigator === 'undefined' ? undefined : navigator.audioSession,
+  mediaDevices: typeof navigator === 'undefined' ? undefined : navigator.mediaDevices,
   prime(c) {
     // One silent sample, started inside the gesture: required on older iOS to fully unlock output.
     const src = c.createBufferSource();

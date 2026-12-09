@@ -5,11 +5,12 @@
  * → toReading (nearest note or string, against the A4 setting) → display.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { getAudioContext, resumeAudio } from '../../audio/context';
+import { getAudioContext, resumeAudio, useAudioState } from '../../audio/context';
+import { listenStatus, pausedMessage, type ListenStatus } from '../../audio/interruptions';
 import { useMic } from '../../audio/mic';
 import { startPitchDetector, type PitchDetector, type PitchDetectorMode } from '../../audio/worklets/pitchDetector';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, MicNotice, Stepper } from '../../ui';
+import { AudioPrompt, MicNotice, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { Needle } from './Needle';
 import { PRESETS, presetById, type TunerPreset } from './presets';
@@ -28,7 +29,10 @@ export function Tuner() {
   const preset = presetById(presetId);
   const [listening, setListening] = useState(false);
   const mic = useMic(listening);
-  useWakeLock(listening);
+  // Interruptions (#34): pause while audio or the mic is interrupted and carry on by itself;
+  // drop to stopped if the mic track ends. See src/audio/interruptions.ts.
+  const run = listenStatus(listening, mic, useAudioState());
+  useWakeLock(run !== 'off');
   const [pitch, setPitch] = useState<TrackedPitch | null>(null);
   const [mode, setMode] = useState<PitchDetectorMode | null>(null);
   const [failed, setFailed] = useState(false);
@@ -63,23 +67,19 @@ export function Tuner() {
   }, [mic.source]);
 
   const toggle = () => {
-    if (listening) {
+    if (run !== 'off') {
       setListening(false);
       setFailed(false);
-    } else {
-      void resumeAudio().catch(() => {}); // inside the tap, so iOS lets audio processing start
-      setListening(true);
+      return;
     }
+    void resumeAudio().catch(() => {}); // inside the tap, so iOS lets audio processing start
+    if (listening) mic.retry(); // the mic failed or ended: open it again
+    else setListening(true);
   };
 
-  const reading = listening && pitch ? toReading(pitch, preset, a4) : null;
-  const status = !listening
-    ? 'Tap Start to tune'
-    : mic.status === 'requesting'
-      ? 'Starting the microphone…'
-      : mic.status === 'open'
-        ? 'Play a note'
-        : '';
+  // A frozen reading while paused would look live, so show none.
+  const reading = run === 'live' && pitch ? toReading(pitch, preset, a4) : null;
+  const status = STATUS[run];
 
   return (
     <section class="tuner" aria-labelledby="tuner-title">
@@ -89,6 +89,7 @@ export function Tuner() {
       </header>
 
       {listening && <AudioPrompt label="Tap to resume the tuner" />}
+      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
       {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
       {failed && (
         <div class="notice" role="alert">
@@ -108,11 +109,11 @@ export function Tuner() {
 
       <button
         type="button"
-        class={`tuner-listen${listening ? ' on' : ''}`}
-        aria-pressed={listening}
+        class={`tuner-listen${run !== 'off' ? ' on' : ''}`}
+        aria-pressed={run !== 'off'}
         onClick={toggle}
       >
-        {listening ? 'Stop' : 'Start tuner'}
+        {run !== 'off' ? 'Stop' : 'Start tuner'}
       </button>
 
       <div class="tuner-settings">
@@ -160,6 +161,13 @@ export function Tuner() {
     </section>
   );
 }
+
+const STATUS: Record<ListenStatus, string> = {
+  off: 'Tap Start to tune',
+  starting: 'Starting the microphone…',
+  live: 'Play a note',
+  paused: 'Paused',
+};
 
 /** Presets grouped by instrument, in list order. */
 function presetGroups(): [string, TunerPreset[]][] {

@@ -14,10 +14,11 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio } from '../../audio/context';
+import { useStopOnInterruption } from '../../audio/interruptions';
 import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from '../../audio/scheduler';
 import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
 import { getSetting, useSetting } from '../../state/settings';
-import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
+import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { createClickPlayer, voiceFor, type ClickPlayer } from './sounds';
 import './metronome.css';
@@ -51,6 +52,8 @@ export function Metronome() {
   const [playing, setPlaying] = useState(false);
   const [pulse, setPulse] = useState<Pulse | null>(null);
   useWakeLock(playing);
+  // Interruptions (#34): stop, never restart by itself; see src/audio/interruptions.ts.
+  const interrupted = useStopOnInterruption(playing, () => setPlaying(false));
 
   const engine = useRef<{ scheduler: Scheduler; player: ClickPlayer } | null>(null);
   const live = useRef({ accent, bpm, subdivisions });
@@ -128,6 +131,7 @@ export function Metronome() {
     <section class="metronome">
       <h1 class="metronome-title">Metronome</h1>
       <AudioPrompt />
+      <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Start to play again.' : null} />
 
       <div
         class="beats"

@@ -103,6 +103,16 @@ body {
 }
 
 .notice p { margin: 0 0 8px; }
+
+/* "Stopped/paused because audio was interrupted" (#34). Out of the layout while empty, but still a live region. */
+.status-note { margin: 0; color: var(--warn); font-size: 13px; line-height: 1.4; }
+.status-note:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .notice-title { font-weight: 600; }
 .notice-help { color: var(--muted); line-height: 1.4; }
 

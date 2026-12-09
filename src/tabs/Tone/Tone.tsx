@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio } from '../../audio/context';
+import { useStopOnInterruption } from '../../audio/interruptions';
 import { formatNote, frequencyToNote, midiOctave, noteToFrequency, NOTE_NAMES, pitchClass } from '../../dsp/notes';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
+import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { ToneEngine } from './engine';
 import { NumberField } from './NumberField';
@@ -62,6 +63,8 @@ export function Tone() {
   const [drone, setDrone] = useSetting('tone.drone');
   const [playing, setPlaying] = useState(false);
   useWakeLock(playing);
+  // Interruptions (#34): stop, never restart by itself; see src/audio/interruptions.ts.
+  const interrupted = useStopOnInterruption(playing, () => setPlaying(false));
 
   // In note entry the note is the source of truth (so it follows A4); otherwise the frequency is.
   const toneHz = entry === 'note' ? noteEntryHz(note, cents, a4) : frequency;
@@ -91,8 +94,8 @@ export function Tone() {
 
   const toggle = () => {
     if (playing) return setPlaying(false);
-    // Start right away; the context may still be resuming (or <AudioPrompt /> will ask for a tap).
-    resumeAudio().catch(() => {});
+    // Start right away while the context resumes. If the browser refuses, show Play again; <AudioPrompt /> offers a retry.
+    resumeAudio().catch(() => scope.active && setPlaying(false));
     setPlaying(true);
   };
 
@@ -129,6 +132,7 @@ export function Tone() {
         <Segmented class="tone-mode" label="Mode" hideLabel options={MODE_OPTIONS} value={mode} onChange={setMode} />
       </div>
       <AudioPrompt />
+      <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Play to play again.' : null} />
 
       <div class="tone-readout">
         <div class="tone-hz" data-testid="tone-hz">{formatHz(readoutHz)}</div>
