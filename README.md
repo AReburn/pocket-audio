@@ -11,6 +11,8 @@ A lightweight installable web app (PWA) that replaces four separate music apps w
 
 Built with Vite, TypeScript and Preact. No backend; works offline once installed.
 
+**Live app:** https://areburn.github.io/pocket-audio/ (deployed from `main`)
+
 ## Getting started
 
 ```bash
@@ -34,7 +36,7 @@ The microphone only works over HTTPS (or localhost), so use the deployed Pages b
 
 ## Install on iPhone
 
-1. Open the deployed URL in Safari.
+1. Open https://areburn.github.io/pocket-audio/ in Safari.
 2. Share → **Add to Home Screen**.
 3. Launch from the home screen icon. Allow microphone access when the Tuner or Analyzer asks.
 
