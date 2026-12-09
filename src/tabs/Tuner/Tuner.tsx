@@ -97,8 +97,8 @@ export function Tuner() {
       )}
       {mode === 'analyser' && (
         <p class="tuner-compat">
-          This browser has no AudioWorklet, so the tuner runs in compatibility mode. It works, but may stutter;
-          updating Safari/iOS fixes it.
+          The tuner is running in compatibility mode because this browser couldn’t start its audio worklet. It
+          still works, but may stutter; updating Safari or iOS usually fixes it.
         </p>
       )}
 

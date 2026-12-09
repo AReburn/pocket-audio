@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Framer } from '../../src/audio/worklets/framer';
+import { createFramer } from '../../src/audio/worklets/framer';
 import { PITCH_PROCESSOR, frameSizeFor, hopSizeFor, type PitchReading } from '../../src/audio/worklets/pitch-protocol';
 import { centsBetween } from '../../src/dsp/notes';
 import { sine } from '../helpers/signals';
 
-describe('Framer', () => {
+describe('createFramer', () => {
   const ramp = (from: number, n: number) => Float32Array.from({ length: n }, (_, i) => from + i);
 
   it('emits the latest frame every hop once the first frame has filled, oldest sample first', () => {
-    const framer = new Framer(8, 3);
+    const framer = createFramer(8, 3);
     const frames: number[][] = [];
     framer.push(ramp(0, 20), (f) => frames.push([...f]));
     expect(frames).toEqual([
@@ -22,16 +22,16 @@ describe('Framer', () => {
 
   it('gives the same frames however the input is split into blocks', () => {
     const whole: number[][] = [];
-    new Framer(16, 5).push(ramp(0, 100), (f) => whole.push([...f]));
+    createFramer(16, 5).push(ramp(0, 100), (f) => whole.push([...f]));
     const split: number[][] = [];
-    const framer = new Framer(16, 5);
+    const framer = createFramer(16, 5);
     for (let i = 0; i < 100; i += 7) framer.push(ramp(i, Math.min(7, 100 - i)), (f) => split.push([...f]));
     expect(split).toEqual(whole);
   });
 
   it('overlaps frames at the worklet sizes and starts over after reset', () => {
     expect(hopSizeFor(48_000)).toBeLessThan(frameSizeFor(48_000));
-    const framer = new Framer(4, 2);
+    const framer = createFramer(4, 2);
     let count = 0;
     framer.push(ramp(0, 3), () => count++);
     framer.reset();
@@ -42,8 +42,8 @@ describe('Framer', () => {
   });
 
   it('rejects invalid sizes', () => {
-    expect(() => new Framer(0, 1)).toThrow(RangeError);
-    expect(() => new Framer(8, 0.5)).toThrow(RangeError);
+    expect(() => createFramer(0, 1)).toThrow(RangeError);
+    expect(() => createFramer(8, 0.5)).toThrow(RangeError);
   });
 });
 

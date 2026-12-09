@@ -109,6 +109,7 @@ export async function startPitchDetector(
       };
     } catch (e) {
       fallbackReason = e instanceof Error ? e.message : String(e);
+      console.warn('[pitch] AudioWorklet unavailable, using the main-thread fallback:', e);
     }
   }
 

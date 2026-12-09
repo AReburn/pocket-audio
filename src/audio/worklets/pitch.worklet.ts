@@ -7,7 +7,7 @@
  * and its imports into one plain JS asset that respects the base path and is precached.
  */
 import { detectPitch, type PitchOptions } from '../../dsp/pitch';
-import { Framer } from './framer';
+import { createFramer, type Framer } from './framer';
 import {
   PITCH_PROCESSOR,
   frameSizeFor,
@@ -28,7 +28,7 @@ class PitchProcessor extends AudioWorkletProcessor {
     const opts = (init?.processorOptions ?? {}) as Partial<PitchProcessorOptions>;
     // `sampleRate` is also a global of AudioWorkletGlobalScope; prefer the value the node passed.
     this.sampleRate = opts.sampleRate ?? (globalThis as { sampleRate?: number }).sampleRate ?? 48_000;
-    this.framer = new Framer(opts.frameSize ?? frameSizeFor(this.sampleRate), opts.hopSize ?? hopSizeFor(this.sampleRate));
+    this.framer = createFramer(opts.frameSize ?? frameSizeFor(this.sampleRate), opts.hopSize ?? hopSizeFor(this.sampleRate));
     this.options = { minFrequency: opts.minFrequency, maxFrequency: opts.maxFrequency };
     this.port.onmessage = (e: MessageEvent<PitchCommand>) => {
       if (e.data?.type === 'stop') this.stopped = true;
