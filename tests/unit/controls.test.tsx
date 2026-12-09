@@ -56,6 +56,15 @@ describe('Stepper', () => {
     expect(q('[aria-label="Decrease Tempo"]')).toBeTruthy();
   });
 
+  it('can announce more than it shows (ariaValueText)', async () => {
+    await mount(
+      <Stepper label="Tempo" value={100} min={20} max={300} format={String} ariaValueText={(v) => `${v} BPM`} onChange={() => {}} />,
+    );
+    const spin = q('[role="spinbutton"]');
+    expect(spin.textContent).toBe('100');
+    expect(spin.getAttribute('aria-valuetext')).toBe('100 BPM');
+  });
+
   it('responds to keyboard', async () => {
     await mount(<StepperHarness />);
     const spin = q('[role="spinbutton"]');

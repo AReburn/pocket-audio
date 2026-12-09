@@ -18,6 +18,7 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio, setAudioSessionType } from './context';
+import { trackStatus, watchTracks } from './interruptions';
 
 export const RAW_MIC_CONSTRAINTS: MediaStreamConstraints = {
   audio: {
@@ -31,7 +32,7 @@ export const RAW_MIC_CONSTRAINTS: MediaStreamConstraints = {
 // ---------------------------------------------------------------------------
 // Errors
 
-export type MicErrorReason = 'denied' | 'unavailable' | 'busy' | 'insecure' | 'unsupported' | 'unknown';
+export type MicErrorReason = 'denied' | 'unavailable' | 'busy' | 'ended' | 'insecure' | 'unsupported' | 'unknown';
 
 const MESSAGES: Record<MicErrorReason, { message: string; help: string }> = {
   denied: {
@@ -48,6 +49,10 @@ const MESSAGES: Record<MicErrorReason, { message: string; help: string }> = {
   busy: {
     message: 'The microphone is being used by something else.',
     help: 'End any call or recording in another app, then try again.',
+  },
+  ended: {
+    message: 'The microphone stopped.',
+    help: 'A call, Siri or another app may have taken it, or it was disconnected. Tap Try again to listen again.',
   },
   insecure: {
     message: 'The microphone only works over a secure connection.',
@@ -224,56 +229,69 @@ export const micUsers: ReadonlySignal<number> = pool.users;
 
 export type MicStatus = 'off' | 'requesting' | 'open' | 'error';
 
+const OFF: Omit<MicState, 'retry'> = { status: 'off', source: null, error: null, muted: false };
+
 export interface MicState {
   status: MicStatus;
   /** Your source node while `status === 'open'`, else null. */
   source: MediaStreamAudioSourceNode | null;
-  /** Set when `status === 'error'`; render it with `<MicNotice />`. */
+  /** Set when `status === 'error'`; render it with `<MicNotice />`. Reason `'ended'` after an interruption took the mic. */
   error: MicError | null;
+  /** True while the system has muted the open mic (e.g. during a call or Siri); it unmutes by itself. */
+  muted: boolean;
   /** Try opening again after an error. */
   retry(): void;
 }
 
 /**
  * Hold the mic while `enabled` is true. Releases it when `enabled` turns
- * false, on unmount (leaving the tab), or if the device disconnects (→ error).
+ * false, on unmount (leaving the tab), or when the track ends, e.g. the device
+ * was unplugged or another app took it (→ error with reason `'ended'`).
+ * `muted` follows the track's `mute`/`unmute` (#34); `devicechange` re-checks it.
  *
  *     const mic = useMic(listening);
  *     useEffect(() => { if (!mic.source) return; const a = ctx.createAnalyser(); mic.source.connect(a); ... }, [mic.source]);
  */
 export function useMic(enabled: boolean): MicState {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<MicState, 'retry'>>({ status: 'off', source: null, error: null });
+  const [state, setState] = useState<Omit<MicState, 'retry'>>(OFF);
 
   useEffect(() => {
     if (!enabled) {
-      setState((prev) => (prev.status === 'off' ? prev : { status: 'off', source: null, error: null }));
+      setState((prev) => (prev.status === 'off' ? prev : OFF));
       return;
     }
     let handle: MicHandle | null = null;
+    let unwatch = () => {};
     let cancelled = false;
-    const onEnded = () => {
+    const release = () => {
+      unwatch();
       handle?.stop();
       handle = null;
-      if (!cancelled) setState({ status: 'error', source: null, error: new MicError('unavailable') });
     };
-    setState({ status: 'requesting', source: null, error: null });
+    setState({ ...OFF, status: 'requesting' });
     openMic().then(
       (h) => {
         if (cancelled) return h.stop();
         handle = h;
-        h.stream.getAudioTracks().forEach((t) => t.addEventListener('ended', onEnded));
-        setState({ status: 'open', source: h.source, error: null });
+        const tracks = h.stream.getAudioTracks();
+        const devices = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+        const show = (status: ReturnType<typeof trackStatus>) => {
+          if (status === 'ended') {
+            release();
+            setState({ ...OFF, status: 'error', error: new MicError('ended') });
+          } else setState({ status: 'open', source: h.source, error: null, muted: status === 'muted' });
+        };
+        unwatch = watchTracks(tracks, devices, show);
+        show(trackStatus(tracks));
       },
       (e: unknown) => {
-        if (!cancelled) setState({ status: 'error', source: null, error: toMicError(e) });
+        if (!cancelled) setState({ ...OFF, status: 'error', error: toMicError(e) });
       },
     );
     return () => {
       cancelled = true;
-      handle?.stream.getAudioTracks().forEach((t) => t.removeEventListener('ended', onEnded));
-      handle?.stop();
-      handle = null;
+      release();
     };
   }, [enabled, attempt]);
 
