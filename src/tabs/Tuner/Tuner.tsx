@@ -1,11 +1,233 @@
-import { Placeholder } from '../../ui/Placeholder';
+/**
+ * Tuner tab (M4): chromatic needle tuner with A4 calibration and instrument presets.
+ *
+ * mic (useMic) → pitch AudioWorklet (~30 readings/s) → PitchTracker (gate + smoothing)
+ * → toReading (nearest note or string, against the A4 setting) → display.
+ */
+import { useEffect, useState } from 'preact/hooks';
+import { getAudioContext, resumeAudio } from '../../audio/context';
+import { useMic } from '../../audio/mic';
+import { startPitchDetector, type PitchDetector, type PitchDetectorMode } from '../../audio/worklets/pitchDetector';
+import { useSetting } from '../../state/settings';
+import { AudioPrompt, MicNotice, Stepper } from '../../ui';
+import { useTabScope } from '../lifecycle';
+import { Needle } from './Needle';
+import { PRESETS, presetById, type TunerPreset } from './presets';
+import { formatCents, formatHz, toReading, type TunerReading } from './reading';
+import { PitchTracker, type TrackedPitch } from './tracker';
+import './Tuner.css';
+
+/** The A4 range offered here (#20). The stored setting accepts 400–480 so other tabs can share it. */
+const A4_MIN = 415;
+const A4_MAX = 466;
 
 export function Tuner() {
+  const scope = useTabScope();
+  const [a4, setA4] = useSetting('a4');
+  const [presetId, setPresetId] = useSetting('tuner.preset');
+  const preset = presetById(presetId);
+  const [listening, setListening] = useState(false);
+  const mic = useMic(listening);
+  const [pitch, setPitch] = useState<TrackedPitch | null>(null);
+  const [mode, setMode] = useState<PitchDetectorMode | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  // Mic source → detector. Re-runs when the mic (re)opens; the cleanup runs on Stop and when the tab is left.
+  useEffect(() => {
+    const source = mic.source;
+    if (!source) return;
+    const tracker = new PitchTracker();
+    let detector: PitchDetector | null = null;
+    let cancelled = false;
+    startPitchDetector(getAudioContext(), source, scope.output(), (r) => {
+      if (!cancelled) setPitch(tracker.push(r, performance.now()));
+    }).then(
+      (d) => {
+        if (cancelled || !scope.active) return d.stop();
+        detector = d;
+        setMode(d.mode);
+      },
+      (e: unknown) => {
+        console.error('[tuner] pitch detection failed to start', e);
+        if (!cancelled) setFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+      detector?.stop();
+      // A reading posted after Stop but before this cleanup must not linger on screen.
+      setPitch(null);
+      setMode(null);
+    };
+  }, [mic.source]);
+
+  const toggle = () => {
+    if (listening) {
+      setListening(false);
+      setFailed(false);
+    } else {
+      void resumeAudio().catch(() => {}); // inside the tap, so iOS lets audio processing start
+      setListening(true);
+    }
+  };
+
+  const reading = listening && pitch ? toReading(pitch, preset, a4) : null;
+  const status = !listening
+    ? 'Tap Start to tune'
+    : mic.status === 'requesting'
+      ? 'Starting the microphone…'
+      : mic.status === 'open'
+        ? 'Play a note'
+        : '';
+
   return (
-    <Placeholder
-      title="Tuner"
-      milestone="M4 – Tuner"
-      features={['Chromatic needle, ±1 cent', 'Adjustable A4 reference', 'Instrument presets incl. banjo open G']}
-    />
+    <section class="tuner" aria-labelledby="tuner-title">
+      <header class="tuner-head">
+        <h1 id="tuner-title">Tuner</h1>
+        <span class="tuner-ref">A4 = {a4} Hz</span>
+      </header>
+
+      {listening && <AudioPrompt label="Tap to resume the tuner" />}
+      {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
+      {failed && (
+        <div class="notice" role="alert">
+          <p class="notice-title">The tuner couldn’t start.</p>
+          <p class="notice-help">Try again. If it keeps failing, close and reopen the app.</p>
+        </div>
+      )}
+      {mode === 'analyser' && (
+        <p class="tuner-compat">
+          The tuner is running in compatibility mode because this browser couldn’t start its audio worklet. It
+          still works, but may stutter; updating Safari or iOS usually fixes it.
+        </p>
+      )}
+
+      <Display reading={reading} status={status} />
+      <Strings preset={preset} reading={reading} />
+
+      <button
+        type="button"
+        class={`tuner-listen${listening ? ' on' : ''}`}
+        aria-pressed={listening}
+        onClick={toggle}
+      >
+        {listening ? 'Stop' : 'Start tuner'}
+      </button>
+
+      <div class="tuner-settings">
+        <label class="tuner-field">
+          <span class="control-label">Instrument</span>
+          <select class="tuner-select" value={preset.id} onChange={(e) => setPresetId(e.currentTarget.value)}>
+            {presetGroups().map(([instrument, presets]) =>
+              presets.length === 1 && !presets[0]!.strings.length ? (
+                <option key={presets[0]!.id} value={presets[0]!.id}>
+                  {instrument}
+                </option>
+              ) : (
+                <optgroup key={instrument} label={instrument}>
+                  {presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {instrument} · {p.tuning} ({p.spelling})
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+            )}
+          </select>
+        </label>
+        <div class="tuner-a4">
+          <Stepper
+            label="A4 reference"
+            min={A4_MIN}
+            max={A4_MAX}
+            step={1}
+            value={a4}
+            onChange={setA4}
+            format={(v) => `${v} Hz`}
+          />
+          <button
+            type="button"
+            class="button tuner-a4-reset"
+            onClick={() => setA4(440)}
+            disabled={a4 === 440}
+            aria-label="Reset A4 to 440 Hz"
+          >
+            440
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Presets grouped by instrument, in list order. */
+function presetGroups(): [string, TunerPreset[]][] {
+  const groups = new Map<string, TunerPreset[]>();
+  for (const p of PRESETS) groups.set(p.instrument, [...(groups.get(p.instrument) ?? []), p]);
+  return [...groups];
+}
+
+/** Note, cents, frequency and gauge. The gauge is the swappable part (needle now, strobe later). */
+function Display({ reading, status }: { reading: TunerReading | null; status: string }) {
+  const r = reading;
+  const flat = r !== null && r.cents < 0;
+  const hint = r?.string && Math.abs(r.cents) > 50 ? (flat ? ' · tune up' : ' · tune down') : '';
+  const cls = ['tuner-display', r && !r.live && 'held', r?.inTune && 'in-tune'].filter(Boolean).join(' ');
+  const announce = r
+    ? `${r.string ? `String ${r.string.string.number}, ` : ''}${r.name}${r.octave}, ${
+        r.inTune ? 'in tune' : flat ? 'flat' : 'sharp'
+      }`
+    : '';
+  return (
+    <div class={cls}>
+      <Needle cents={r ? r.cents : null} inTune={r?.inTune ?? false} live={r?.live ?? true} />
+      <p class="tuner-caption">{r?.string ? `String ${r.string.string.number}` : ' '}</p>
+      <p class="tuner-note" data-testid="tuner-note">
+        {r ? (
+          <>
+            {r.name[0]}
+            {r.name.length > 1 && <span class="tuner-acc">{r.name.slice(1)}</span>}
+            <span class="tuner-octave">{r.octave}</span>
+          </>
+        ) : (
+          '–'
+        )}
+      </p>
+      <p class="tuner-cents" data-testid="tuner-cents">
+        {r ? `${formatCents(r.cents)}${hint}` : ' '}
+      </p>
+      <p class="tuner-freq">
+        {r ? (r.string ? `Hearing ${r.heard} · ${formatHz(r.frequency)}` : formatHz(r.frequency)) : status || ' '}
+      </p>
+      <p class="tuner-sr" aria-live="polite">
+        {announce}
+      </p>
+    </div>
+  );
+}
+
+/** The preset's strings, nearest one highlighted with its cents offset (#21). */
+function Strings({ preset, reading }: { preset: TunerPreset; reading: TunerReading | null }) {
+  if (!preset.strings.length) return <p class="tuner-strings-hint">Chromatic: shows the nearest note</p>;
+  const active = reading?.string?.index ?? -1;
+  return (
+    <ol class="tuner-strings" aria-label={`${preset.instrument} strings, ${preset.tuning}`}>
+      {preset.strings.map((s, i) => {
+        const name = s.note.replace(/\d+$/, '').replace('#', '♯').replace('b', '♭');
+        const isActive = i === active;
+        const cls = ['tuner-string', isActive && 'active', isActive && reading?.inTune && 'in-tune']
+          .filter(Boolean)
+          .join(' ');
+        return (
+          <li key={s.number} class={cls} aria-label={`String ${s.number}, ${s.note}`} aria-current={isActive ? 'true' : undefined}>
+            <span class="tuner-string-note">
+              {name}
+              <span class="tuner-octave">{s.note.match(/\d+$/)?.[0]}</span>
+            </span>
+            <span class="tuner-string-sub">{isActive && reading ? formatCents(reading.cents) : s.number}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

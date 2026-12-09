@@ -1,0 +1,150 @@
+/* Tuner tab (M4). Scoped under .tuner so it can't affect other tabs. */
+
+.tuner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.tuner-head { display: flex; align-items: baseline; justify-content: space-between; }
+.tuner-head h1 { margin: 0; font-size: 22px; }
+.tuner-ref { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+.tuner-compat { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+
+.tuner-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  transition: border-color 0.15s;
+}
+
+.tuner-display.in-tune { border-color: var(--accent); }
+.tuner-display p { margin: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.tuner-display.held .tuner-note,
+.tuner-display.held .tuner-cents { opacity: 0.45; }
+
+.tuner-caption { min-height: 18px; color: var(--muted); font-size: 14px; }
+
+.tuner-note {
+  font-size: 76px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+
+.tuner-acc { font-size: 0.55em; vertical-align: 0.6em; margin-left: 2px; }
+.tuner-octave { font-size: 0.38em; font-weight: 500; color: var(--muted); margin-left: 2px; }
+
+.tuner-cents { margin-top: 4px !important; font-size: 24px; min-height: 30px; color: var(--text); }
+.tuner-display.in-tune .tuner-cents { color: var(--accent); }
+.tuner-freq { margin-top: 4px !important; min-height: 20px; color: var(--muted); font-size: 15px; }
+
+.tuner-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Needle gauge */
+.needle-gauge { width: 100%; max-width: 270px; height: auto; overflow: visible; }
+.needle-arc { fill: none; stroke: var(--border); stroke-width: 2; }
+.needle-zone { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; opacity: 0.6; }
+.needle-tick { stroke: var(--muted); stroke-width: 1.5; }
+.needle-tick.major { stroke: var(--text); stroke-width: 2; }
+.needle-label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.needle-hand {
+  transform-origin: 120px 130px;
+  transition: transform 90ms linear;
+}
+.needle-hand line { stroke: var(--warn); stroke-width: 3.5; stroke-linecap: round; }
+.needle-hub { fill: var(--text); }
+.needle-gauge.in-tune .needle-hand line { stroke: var(--accent); }
+.needle-gauge.idle .needle-hand line { stroke: var(--border); }
+.needle-gauge.held .needle-hand { opacity: 0.45; }
+.needle-gauge.pinned .needle-hand line { stroke: var(--danger); }
+
+/* String row (#21) */
+.tuner-strings {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tuner-string {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  transition: border-color 0.1s, background-color 0.1s;
+}
+
+.tuner-string-note { font-size: 22px; font-weight: 600; }
+.tuner-string-note .tuner-octave { font-size: 12px; }
+.tuner-string-sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tuner-string.active { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.tuner-string.active .tuner-string-sub { color: var(--text); }
+.tuner-string.in-tune { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+
+.tuner-strings-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Controls */
+.tuner-listen {
+  min-height: 56px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #06210f;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tuner-listen.on { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+
+.tuner-settings { display: flex; flex-direction: column; gap: 12px; }
+.tuner-field { display: block; }
+
+.tuner-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* ≥ 16px stops iOS zooming in on focus */
+}
+
+.tuner-a4 { display: flex; align-items: flex-end; gap: 12px; }
+.tuner-a4 .stepper { flex: 1; }
+.tuner-a4 .stepper-value { font-size: 22px; }
+.tuner-a4-reset { height: 56px; }
+.tuner-a4-reset:disabled { opacity: 0.35; cursor: default; }
