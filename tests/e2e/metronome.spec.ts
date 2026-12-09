@@ -97,6 +97,18 @@ test('starts, follows a BPM change live, and stops', async ({ page }) => {
   await expect(tempo(page)).toHaveAttribute('aria-valuenow', '299');
 });
 
+test('tap tempo sets the BPM', async ({ page }) => {
+  const tapButton = page.getByRole('button', { name: 'Tap tempo' });
+  for (let i = 0; i < 6; i++) {
+    await tapButton.click();
+    await page.waitForTimeout(300); // ~200 BPM, a little slower with click overhead
+  }
+  const bpm = Number(await tempo(page).getAttribute('aria-valuenow'));
+  expect(bpm).toBeGreaterThanOrEqual(140);
+  expect(bpm).toBeLessThanOrEqual(215);
+  expect(Number.isInteger(bpm)).toBe(true);
+});
+
 test('time signature and accent persist', async ({ page }) => {
   await page.getByRole('radio', { name: '6/8' }).click();
   await expect(page.locator('.beat-dot')).toHaveCount(6);

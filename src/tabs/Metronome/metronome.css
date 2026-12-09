@@ -61,7 +61,7 @@
 
 .transport {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: 1fr 2fr;
   gap: 12px;
 }
 
@@ -75,6 +75,14 @@
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
+
+.tap-button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tap-button:active { background: var(--border); }
 
 .start-button {
   border: 0;

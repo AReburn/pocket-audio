@@ -8,11 +8,14 @@
  * ones whose time has reached the speakers (`audibleTime`), so the pulse
  * follows the audio clock rather than a timer. Everything stops in the effect
  * cleanup, which runs on Stop and when the tab is left.
+ *
+ * Tap tempo (#13): taps are timestamped on pointerdown (keyboard: click) and
+ * averaged by `tapTempo`; the result is rounded to a whole BPM.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio } from '../../audio/context';
 import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from '../../audio/scheduler';
-import { MAX_BPM, MIN_BPM } from '../../dsp/tempo';
+import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
 import { getSetting, useSetting } from '../../state/settings';
 import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
 import { useTabScope } from '../lifecycle';
@@ -98,6 +101,13 @@ export function Metronome() {
     engine.current?.player.setVolume(volume);
   }, [volume]);
 
+  const taps = useRef<number[]>([]);
+  const tap = (timeMs: number) => {
+    taps.current = currentTaps([...taps.current, timeMs]);
+    const t = tapTempo(taps.current);
+    if (t !== null) setBpm(Math.round(t));
+  };
+
   const toggle = async () => {
     if (playing) {
       setPlaying(false);
@@ -150,6 +160,16 @@ export function Metronome() {
       </div>
 
       <div class="transport">
+        <button
+          type="button"
+          class="tap-button"
+          aria-label="Tap tempo"
+          onPointerDown={(e) => e.button === 0 && tap(e.timeStamp)}
+          onClick={(e) => e.detail === 0 && tap(e.timeStamp)} // keyboard and assistive tech
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          Tap
+        </button>
         <button type="button" class="start-button" data-playing={playing} onClick={() => void toggle()}>
           {playing ? 'Stop' : 'Start'}
         </button>
