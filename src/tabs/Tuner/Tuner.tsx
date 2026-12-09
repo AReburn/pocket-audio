@@ -82,10 +82,12 @@ export function Tuner() {
   const status = STATUS[run];
 
   return (
-    <section class="tuner" aria-labelledby="tuner-title">
-      <header class="tuner-head">
-        <h1 id="tuner-title">Tuner</h1>
-        <span class="tuner-ref">A4 = {a4} Hz</span>
+    <section class="screen tuner" aria-labelledby="tuner-title">
+      <header class="screen-head">
+        <h1 class="screen-title" id="tuner-title">
+          Tuner
+        </h1>
+        <span class="screen-aside tuner-ref">A4 = {a4} Hz</span>
       </header>
 
       {listening && <AudioPrompt label="Tap to resume the tuner" />}
@@ -107,17 +109,13 @@ export function Tuner() {
       <Display reading={reading} status={status} />
       <Strings preset={preset} reading={reading} />
 
-      <button
-        type="button"
-        class={`tuner-listen${run !== 'off' ? ' on' : ''}`}
-        aria-pressed={run !== 'off'}
-        onClick={toggle}
-      >
+      {/* The label says what a tap does (Start/Stop), so no aria-pressed on top of it. */}
+      <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
         {run !== 'off' ? 'Stop' : 'Start tuner'}
       </button>
 
       <div class="tuner-settings">
-        <label class="tuner-field">
+        <label class="inline-field">
           <span class="control-label">Instrument</span>
           <select class="tuner-select" value={preset.id} onChange={(e) => setPresetId(e.currentTarget.value)}>
             {presetGroups().map(([instrument, presets]) =>
@@ -137,9 +135,14 @@ export function Tuner() {
             )}
           </select>
         </label>
-        <div class="tuner-a4">
+        <div class="inline-field tuner-a4">
+          <span class="control-label" aria-hidden="true">
+            A4
+          </span>
           <Stepper
+            class="compact"
             label="A4 reference"
+            hideLabel
             min={A4_MIN}
             max={A4_MAX}
             step={1}
@@ -208,7 +211,7 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
       <p class="tuner-freq">
         {r ? (r.string ? `Hearing ${r.heard} · ${formatHz(r.frequency)}` : formatHz(r.frequency)) : status || ' '}
       </p>
-      <p class="tuner-sr" aria-live="polite">
+      <p class="visually-hidden" aria-live="polite">
         {announce}
       </p>
     </div>

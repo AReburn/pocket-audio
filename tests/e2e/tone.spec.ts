@@ -217,8 +217,8 @@ test('drone: G3 root with optional fifth and octave, retunes while playing', asy
   await page.getByRole('radio', { name: 'Sine', exact: true }).click();
   await expect.poll(async () => (await level(page)).rms).toBeGreaterThan(0.03);
 
-  // Drone off: back to the single tone, still playing.
-  await page.getByRole('radio', { name: 'Tone', exact: true }).click();
+  // Drone off: back to the single tone (set by Hz), still playing.
+  await page.getByRole('radio', { name: 'Hz', exact: true }).click();
   await expect(readout(page)).toHaveText('440.00 Hz');
   await expect.poll(() => dominantHz(page)).toBeGreaterThan(437);
   expect(await dominantHz(page)).toBeLessThan(443);

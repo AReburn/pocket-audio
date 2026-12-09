@@ -1,19 +1,70 @@
+/*
+ * Shared design tokens and styles (#35). Tabs style themselves with these
+ * variables and the shared classes below (.screen, .screen-head, .primary-button…).
+ *
+ * Colours: every text/background pair in use meets WCAG AA (4.5:1 for text,
+ * 3:1 for large text and for the boundaries that identify a control); the
+ * ratios are listed in the M7 pull request. Use --border-strong, not --border,
+ * where an outline is the only thing that shows a control (inputs, switches).
+ *
+ * Type: sizes are in rem with 1rem = 17px, the iOS body size. On iOS the root
+ * uses `-apple-system-body`, so text follows the Dynamic Type setting; spacing
+ * and touch targets stay in px so layouts grow only as much as the text does.
+ */
 :root {
   --bg: #0b0d10;
   --surface: #15181d;
+  /* Selected segment / pressed control. */
+  --raised: #303640;
+  /* Decorative dividers and card edges. */
   --border: #262b33;
+  /* Outlines that identify a control (≥ 3:1 on --bg and --surface). */
+  --border-strong: #626a77;
   --text: #e8eaed;
-  --muted: #8a919c;
+  --muted: #9aa1ac;
   --accent: #4ade80;
+  /* Text on --accent. */
+  --on-accent: #04130a;
   --warn: #f59e0b;
   --danger: #ef4444;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  /* Between the blocks of a tab. */
+  --gap: var(--space-3);
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  /* Minimum touch target, and the height of primary buttons. */
+  --control-h: 44px;
+  --button-h: 56px;
+
+  /* Type scale (1rem = 17px). Display sizes are capped by the screen width so large text can't overflow. */
+  --text-2xs: calc(11rem / 17);
+  --text-xs: calc(13rem / 17);
+  --text-sm: calc(15rem / 17);
+  --text-md: 1rem;
+  --text-lg: calc(22rem / 17);
+  --text-xl: calc(28rem / 17);
+  --text-2xl: min(calc(44rem / 17), 13vw);
+  --text-display: min(calc(76rem / 17), 22vw);
+
   --tabbar-h: 64px;
+  font-size: 106.25%; /* 17px from the usual 16px default, so other browsers match the iPhone */
   color-scheme: dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   background: var(--bg);
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
+}
+
+/* iOS only (touch-callout is WebKit-on-iOS): the body text style follows Dynamic Type. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  :root { font: -apple-system-body; }
 }
 
 * { box-sizing: border-box; }
@@ -21,10 +72,34 @@
 html, body, #app { height: 100%; margin: 0; }
 
 body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  font-size: var(--text-md);
+  line-height: normal;
   overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* Reduced motion (#35): values still update, but nothing slides, fades or pulses for decoration. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Shell ------------------------------------------------------------------- */
 
 .app {
   display: flex;
@@ -36,13 +111,14 @@ body {
 .panel {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right)) var(--space-3)
+    max(var(--space-4), env(safe-area-inset-left));
 }
 
 .tabbar {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  min-height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -53,59 +129,95 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-1);
+  min-width: 0;
   border: 0;
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.tab svg { width: 26px; height: 26px; }
+.tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab svg { flex: none; width: 26px; height: 26px; }
 .tab[aria-selected='true'] { color: var(--accent); }
 
-.placeholder {
+/* Tab screens ------------------------------------------------------------- */
+
+.screen {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100%;
-  text-align: center;
-  color: var(--muted);
+  gap: var(--gap);
+  max-width: 480px;
+  margin: 0 auto;
 }
 
-.placeholder h1 { color: var(--text); margin: 0 0 8px; font-size: 28px; }
-.placeholder ul { text-align: left; line-height: 1.6; }
+.screen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-h);
+}
+
+.screen-title { margin: 0; font-size: var(--text-lg); font-weight: 700; }
+
+/* Secondary text next to a title, e.g. "A4 = 440 Hz". */
+.screen-aside { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+
+/* The main Start/Play button. Green while stopped; neutral "Stop" while running. */
+.primary-button {
+  min-height: var(--button-h);
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: calc(18rem / 17);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+.primary-button.running { border-color: var(--border-strong); background: var(--surface); color: var(--text); }
+.primary-button:active { filter: brightness(0.9); }
+.primary-button.compact { min-height: var(--control-h); padding: 0 var(--space-4); font-size: var(--text-md); }
 
 .audio-prompt {
   display: block;
   width: 100%;
-  min-height: 56px;
-  margin: 0 0 16px;
+  min-height: var(--button-h);
+  margin: 0;
   border: 1px solid var(--warn);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--warn) 15%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warn) 15%, var(--bg));
   color: var(--text);
   font: inherit;
-  font-size: 17px;
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
 .notice {
-  margin: 0 0 16px;
-  padding: 12px 16px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--danger);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg));
+  font-size: var(--text-sm);
   user-select: text;
   -webkit-user-select: text;
 }
 
-.notice p { margin: 0 0 8px; }
+.notice p { margin: 0 0 var(--space-2); }
+.notice-title { font-weight: 600; }
+.notice-help { color: var(--muted); line-height: 1.4; }
 
 /* "Stopped/paused because audio was interrupted" (#34). Out of the layout while empty, but still a live region. */
-.status-note { margin: 0; color: var(--warn); font-size: 13px; line-height: 1.4; }
+.status-note { margin: 0; color: var(--warn); font-size: var(--text-xs); line-height: 1.4; }
 .status-note:empty {
   position: absolute;
   width: 1px;
@@ -113,14 +225,12 @@ body {
   overflow: hidden;
   clip-path: inset(50%);
 }
-.notice-title { font-weight: 600; }
-.notice-help { color: var(--muted); line-height: 1.4; }
 
 .button {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--border);
+  min-height: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
@@ -129,6 +239,70 @@ body {
   touch-action: manipulation;
 }
 
+.button:disabled { opacity: 0.35; cursor: default; }
+
+/* On/off button (aria-pressed) with a stable label, e.g. "Peak hold", "+ Fifth". */
+.toggle-button {
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.toggle-button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  color: var(--text);
+}
+
+/* Switch (role="switch", aria-checked) */
+.switch {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--border);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 150ms;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 150ms;
+}
+
+.switch[aria-checked='true'] { border-color: var(--accent); background: var(--accent); }
+.switch[aria-checked='true']::after { transform: translateX(20px); }
+
+/* A label on the left and a control on the right, one line. */
+.inline-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-h);
+}
+
+.inline-field > .control-label { margin: 0; color: var(--text); font-size: var(--text-sm); }
+
 /* Shared controls (src/ui) ------------------------------------------------ */
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -136,50 +310,58 @@ body {
 .control-label {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 6px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-xs);
 }
 
 .control-value { color: var(--text); font-variant-numeric: tabular-nums; }
 
-.stepper-row { display: flex; align-items: center; gap: 8px; }
+.stepper-row { display: flex; align-items: center; gap: var(--space-2); }
 
 .stepper-btn {
-  width: 56px;
-  height: 56px;
-  border: 1px solid var(--border);
+  flex: none;
+  width: var(--button-h);
+  height: var(--button-h);
+  border: 1px solid var(--border-strong);
   border-radius: 50%;
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 28px;
+  font-size: var(--text-xl);
   line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
 
-.stepper-btn:active:not(:disabled) { background: var(--border); }
+.stepper-btn:active:not(:disabled) { background: var(--raised); }
 .stepper-btn:disabled { opacity: 0.35; cursor: default; }
 
 .stepper-value {
   flex: 1;
   min-width: 4ch;
   text-align: center;
-  font-size: 28px;
+  font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
-  border-radius: 8px;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
 }
+
+/* Smaller stepper for secondary settings (A4, octave, fine tune). */
+.stepper.compact .stepper-row { gap: var(--space-1); }
+.stepper.compact .stepper-btn { width: var(--control-h); height: var(--control-h); font-size: calc(24rem / 17); }
+.stepper.compact .stepper-value { min-width: 0; font-size: calc(20rem / 17); }
 
 .slider {
   position: relative;
-  height: 44px;
+  height: var(--control-h);
   display: flex;
   align-items: center;
   cursor: pointer;
   touch-action: pan-y;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .slider[aria-disabled='true'] { opacity: 0.35; cursor: default; }
@@ -190,7 +372,7 @@ body {
   height: 6px;
   margin: 0 14px;
   border-radius: 3px;
-  background: var(--border);
+  background: var(--raised);
 }
 
 .slider-fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--accent); }
@@ -217,15 +399,18 @@ body {
 
 .segment {
   flex: 1;
-  min-height: 40px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 var(--space-1);
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: none;
   color: var(--muted);
   font: inherit;
+  font-size: var(--text-sm);
   cursor: pointer;
   touch-action: manipulation;
 }
 
-.segment[aria-checked='true'] { background: var(--border); color: var(--text); }
+.segment[aria-checked='true'] { background: var(--raised); color: var(--text); font-weight: 600; }
 .segment:disabled { opacity: 0.35; cursor: default; }

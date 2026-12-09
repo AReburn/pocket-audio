@@ -31,14 +31,17 @@ import {
 } from './sound';
 import './tone.css';
 
-const MODE_OPTIONS = [
-  { value: 'tone', label: 'Tone' },
-  { value: 'drone', label: 'Drone' },
-] as const;
-
-const ENTRY_OPTIONS = [
+/**
+ * One picker for what the tab plays (#35): a tone set by Hz, a tone set by
+ * note, or the drone. It replaces the separate Tone/Drone and "Set by"
+ * switches, which cost a row and made the tab scroll on an iPhone. The stored
+ * settings are unchanged (`tone.mode` plus `tone.entry`).
+ */
+type View = 'hz' | 'note' | 'drone';
+const VIEW_OPTIONS = [
   { value: 'hz', label: 'Hz' },
   { value: 'note', label: 'Note' },
+  { value: 'drone', label: 'Drone' },
 ] as const;
 
 const TIMBRE_OPTIONS = [
@@ -99,7 +102,10 @@ export function Tone() {
     setPlaying(true);
   };
 
-  const changeEntry = (next: 'hz' | 'note') => {
+  const changeView = (next: View) => {
+    if (next === 'drone') return setMode('drone');
+    setMode('tone');
+    if (next === entry) return;
     if (next === 'note') {
       const n = hzToNoteEntry(frequency, a4);
       setNote(n.note);
@@ -126,11 +132,20 @@ export function Tone() {
   }
 
   return (
-    <section class="tone">
-      <div class="tone-head">
-        <h1 class="tone-title">Tone</h1>
-        <Segmented class="tone-mode" label="Mode" hideLabel options={MODE_OPTIONS} value={mode} onChange={setMode} />
-      </div>
+    <section class="screen tone" aria-labelledby="tone-title">
+      <header class="screen-head">
+        <h1 class="screen-title" id="tone-title">
+          Tone
+        </h1>
+        <Segmented
+          class="tone-mode"
+          label="Mode"
+          hideLabel
+          options={VIEW_OPTIONS}
+          value={mode === 'drone' ? 'drone' : entry}
+          onChange={changeView}
+        />
+      </header>
       <AudioPrompt />
       <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Play to play again.' : null} />
 
@@ -139,7 +154,7 @@ export function Tone() {
         <div class="tone-note" data-testid="tone-note">{readoutNote}</div>
       </div>
 
-      <button type="button" class={`tone-play${playing ? ' is-playing' : ''}`} onClick={toggle}>
+      <button type="button" class={`primary-button${playing ? ' running' : ''}`} onClick={toggle}>
         {playing ? 'Stop' : 'Play'}
       </button>
 
@@ -156,7 +171,6 @@ export function Tone() {
       {mode === 'tone' ? (
         <>
           <Segmented label="Waveform" options={WAVEFORMS} value={waveform} onChange={setWaveform} />
-          <Segmented label="Set by" options={ENTRY_OPTIONS} value={entry} onChange={changeEntry} />
           {entry === 'hz' ? (
             <>
               <Slider
@@ -191,6 +205,7 @@ export function Tone() {
               />
               <div class="tone-pair">
                 <Stepper
+                  class="compact"
                   label="Octave"
                   min={OCTAVE_MIN}
                   max={OCTAVE_MAX}
@@ -198,6 +213,7 @@ export function Tone() {
                   onChange={(oct) => setNote(noteFromParts(pitchClass(note), oct))}
                 />
                 <Stepper
+                  class="compact"
                   label="Fine tune"
                   min={-CENTS_MAX}
                   max={CENTS_MAX}
@@ -221,6 +237,7 @@ export function Tone() {
           />
           <div class="tone-pair">
             <Stepper
+              class="compact"
               label="Octave"
               min={DRONE_OCTAVE_MIN}
               max={DRONE_OCTAVE_MAX}
@@ -237,7 +254,7 @@ export function Tone() {
           <div class="tone-toggles" role="group" aria-label="Intervals">
             <button
               type="button"
-              class="tone-toggle"
+              class="toggle-button"
               aria-pressed={drone.fifth}
               onClick={() => setDrone((d) => ({ ...d, fifth: !d.fifth }))}
             >
@@ -245,7 +262,7 @@ export function Tone() {
             </button>
             <button
               type="button"
-              class="tone-toggle"
+              class="toggle-button"
               aria-pressed={drone.octave}
               onClick={() => setDrone((d) => ({ ...d, octave: !d.octave }))}
             >

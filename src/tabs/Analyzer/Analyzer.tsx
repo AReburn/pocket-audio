@@ -233,10 +233,12 @@ export function Analyzer() {
   };
 
   return (
-    <section class="analyzer">
-      <header class="an-header">
-        <h1>Analyzer</h1>
-        <button type="button" class="button an-start" aria-pressed={run !== 'off'} onClick={toggle}>
+    <section class="screen analyzer" aria-labelledby="analyzer-title">
+      <header class="screen-head">
+        <h1 class="screen-title" id="analyzer-title">
+          Analyzer
+        </h1>
+        <button type="button" class={`primary-button compact an-start${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
           {run === 'off' ? 'Start' : run === 'starting' ? 'Starting…' : 'Stop'}
         </button>
       </header>
@@ -309,7 +311,7 @@ export function Analyzer() {
 
       <div class="an-controls">
         <Segmented label="Resolution (octave)" options={RESOLUTIONS} value={bandsPerOctave} onChange={setBandsPerOctave} />
-        <button type="button" class="button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
+        <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
           Peak hold
         </button>
       </div>

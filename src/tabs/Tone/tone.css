@@ -1,66 +1,40 @@
-/* Tone tab (M5). Scoped under .tone so it can't affect other tabs. */
+/* Tone tab (M5). Layout and tokens come from src/styles.css; scoped under .tone. */
 
-.tone {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 560px;
-  margin: 0 auto;
-}
-
-.tone-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.tone-title { margin: 0; font-size: 20px; font-weight: 600; }
-.tone-mode { flex: 0 1 200px; }
+.tone-mode { flex: 0 1 220px; }
 .tone-mode .segment { min-height: 34px; }
-
-.tone .audio-prompt { margin: 0; }
 
 .tone-readout { text-align: center; }
 
 .tone-hz {
-  font-size: 44px;
+  font-size: var(--text-2xl);
   font-weight: 300;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .tone-note {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 17px;
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
 }
 
-.tone-play {
-  min-height: 56px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--accent);
-  color: #06200f;
-  font: inherit;
-  font-size: 19px;
-  font-weight: 600;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.tone-play.is-playing { background: var(--border); color: var(--text); }
-
 .tone-field { display: block; }
 
-.tone-field-row { display: flex; align-items: center; gap: 8px; }
+.tone-field-row { display: flex; align-items: center; gap: var(--space-2); }
 
 .tone-input {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 17px; /* 16 px or more, or iOS zooms in on focus */
+  font-size: max(16px, var(--text-md)); /* 16 px or more, or iOS zooms in on focus */
   font-variant-numeric: tabular-nums;
   user-select: text; /* body disables selection, which breaks editing in iOS Safari */
   -webkit-user-select: text;
@@ -68,35 +42,14 @@
 
 .tone-unit { color: var(--muted); }
 
-.tone-hint { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+.tone-hint { margin: 0; color: var(--muted); font-size: var(--text-xs); text-align: center; }
 
 /* Note picker: the 12 pitch classes as a 6 × 2 grid of the shared segmented control. */
 .tone-notes .segmented { display: grid; grid-template-columns: repeat(6, 1fr); }
-.tone-notes .segment { min-height: 44px; font-size: 17px; }
+.tone-notes .segment { min-height: 40px; font-size: var(--text-md); }
 
 /* Two compact controls side by side. */
-.tone-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
-.tone-pair .stepper-row { gap: 4px; }
-.tone-pair .stepper-btn { width: 44px; height: 44px; font-size: 24px; flex: none; }
-.tone-pair .stepper-value { min-width: 0; font-size: 22px; }
+.tone-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); align-items: end; }
 
 /* Drone interval toggles. */
-.tone-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-
-.tone-toggle {
-  min-height: 44px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--muted);
-  font: inherit;
-  font-size: 16px;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.tone-toggle[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--text);
-}
+.tone-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }

@@ -13,8 +13,10 @@ export interface StepperProps {
   step?: number;
   /** Amount for PageUp/PageDown and Shift+Arrow (default 10 × step). */
   largeStep?: number;
-  /** Visible and announced value text, e.g. `(v) => `${v} BPM``. */
+  /** Visible and announced value text, e.g. `(v) => `${v} Hz``. */
   format?(value: number): string;
+  /** Announced value text when it should say more than the visible one (e.g. "100 BPM" for "100"). Defaults to `format`. */
+  ariaValueText?(value: number): string;
   disabled?: boolean;
   class?: string;
 }
@@ -118,7 +120,7 @@ export function Stepper(props: StepperProps) {
           aria-valuenow={value}
           aria-valuemin={min}
           aria-valuemax={max}
-          aria-valuetext={text}
+          aria-valuetext={props.ariaValueText ? props.ariaValueText(value) : text}
           aria-disabled={disabled || undefined}
           onKeyDown={onKeyDown}
         >

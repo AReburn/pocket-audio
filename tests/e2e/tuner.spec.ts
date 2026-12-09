@@ -62,7 +62,7 @@ test('listens to the mic, shows a note, and releases the mic when the tab is lef
   await expect(page.getByTestId('tuner-note')).toHaveText('–');
 
   await page.getByRole('button', { name: 'Start tuner' }).click();
-  await expect(page.getByRole('button', { name: 'Stop' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
   // Chromium's fake mic beeps at ~400 Hz (G4, +36 cents) twice a second.
   await expect(page.getByTestId('tuner-note')).toHaveText(/^[A-G]♯?\d$/, { timeout: 10_000 });
   await expect(page.getByTestId('tuner-cents')).toHaveText(/^(0|[+−]\d{1,2}) ¢/);
