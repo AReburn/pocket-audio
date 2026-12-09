@@ -157,8 +157,8 @@ describe('createSettingsStore', () => {
     expect(store.get('metronome.bpm')).toBe(100);
     expect(store.get('a4')).toBe(440);
 
-    store.set('tone', { waveform: 'square', frequency: -1, gain: 0.2 });
-    expect(store.get('tone')).toEqual({ waveform: 'square', frequency: 440, gain: 0.2 });
+    store.set('tone', { ...DEFAULT_SETTINGS.tone, waveform: 'square', frequency: -1, gain: 0.2 });
+    expect(store.get('tone')).toEqual({ ...DEFAULT_SETTINGS.tone, waveform: 'square', frequency: 440, gain: 0.2 });
   });
 
   it('survives corrupt storage and storage that throws', () => {
