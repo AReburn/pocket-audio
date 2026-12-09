@@ -217,6 +217,19 @@ export function drawSpectrum(frame: CanvasFrame, engine: SpectrumEngine, grid: G
     }
   }
 
+  // Dominant peak: a small triangle pointing down at it.
+  if (engine.running && engine.hasDominant) {
+    const dx = p.left + logPosition(engine.dominant.hz, MIN_HZ, MAX_HZ) * p.width;
+    const dy = Math.max(dbToY(engine.dominant.db, p) - 3, p.top + 9);
+    ctx.fillStyle = COLORS.dominant;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy);
+    ctx.lineTo(dx - 5, dy - 8);
+    ctx.lineTo(dx + 5, dy - 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   if (overlay.cursorHz !== null) {
     const cx = Math.round(p.left + logPosition(overlay.cursorHz, MIN_HZ, MAX_HZ) * p.width) + 0.5;
     ctx.strokeStyle = COLORS.cursor;

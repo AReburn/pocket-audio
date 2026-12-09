@@ -160,10 +160,13 @@ export interface SpectralPeak {
 }
 
 /**
- * The strongest bin between minHz and maxHz, refined by fitting a parabola to
- * it and its two neighbours in dB (exact for a Gaussian peak, and within a few
- * hundredths of a bin for the Blackman window). Returns null when no bin in the
- * range is above `thresholdDb`. `spectrumDb` has `fftSize / 2` bins.
+ * The strongest spectral peak (a bin at least as loud as both neighbours)
+ * between minHz and maxHz, refined by fitting a parabola to it and its two
+ * neighbours in dB (exact for a Gaussian peak, and within a few hundredths of
+ * a bin for the Blackman window). Only local maxima count, so the skirt of a
+ * louder tone or rumble just outside the range is never reported as a peak at
+ * the range edge. Returns null when no peak is above `thresholdDb`.
+ * `spectrumDb` has `fftSize / 2` bins.
  */
 export function dominantPeak(
   spectrumDb: ArrayLike<number>,
@@ -176,27 +179,25 @@ export function dominantPeak(
   const n = spectrumDb.length;
   const binHz = sampleRate / (2 * n);
   const lo = Math.max(1, Math.ceil(minHz / binHz));
-  const hi = Math.min(n - 1, Math.floor(maxHz / binHz));
+  const hi = Math.min(n - 2, Math.floor(maxHz / binHz));
   let best = -1;
   let bestDb = thresholdDb;
   for (let k = lo; k <= hi; k++) {
     const v = spectrumDb[k]!;
-    if (v > bestDb) {
+    if (v > bestDb && v >= spectrumDb[k - 1]! && v >= spectrumDb[k + 1]!) {
       bestDb = v;
       best = k;
     }
   }
   if (best < 0) return null;
+  const a = spectrumDb[best - 1]!;
+  const c = spectrumDb[best + 1]!;
+  const denom = a - 2 * bestDb + c;
   let offset = 0;
   let db = bestDb;
-  if (best > 0 && best < n - 1) {
-    const a = spectrumDb[best - 1]!;
-    const c = spectrumDb[best + 1]!;
-    const denom = a - 2 * bestDb + c;
-    if (Number.isFinite(a) && Number.isFinite(c) && denom < 0) {
-      offset = (0.5 * (a - c)) / denom;
-      db = bestDb - 0.25 * (a - c) * offset;
-    }
+  if (Number.isFinite(a) && Number.isFinite(c) && denom < 0) {
+    offset = (0.5 * (a - c)) / denom; // within ±0.5 because bestDb >= a, c
+    db = bestDb - 0.25 * (a - c) * offset;
   }
   out.hz = (best + offset) * binHz;
   out.db = db;

@@ -223,6 +223,23 @@ describe('dominantPeak', () => {
     expect(dominantPeak(new Float32Array(N / 2).fill(-Infinity), SR)).toBeNull();
   });
 
+  it('ignores the skirt of louder energy below the range (no peak pinned to the range edge)', () => {
+    // Strong 8 Hz rumble whose skirt is still falling at 20 Hz, plus a quieter 1 kHz tone.
+    const spectrum = analyserSpectrum(mix(sine(8, SR, N, 1), sine(1000, SR, N, 0.005)));
+    const lo = Math.ceil(20 / binHz);
+    expect(spectrum[lo]!).toBeGreaterThan(spectrum[Math.round(1000 / binHz)]!);
+    const peak = dominantPeak(spectrum, SR)!;
+    expect(Math.abs(peak.hz - 1000)).toBeLessThan(0.5);
+  });
+
+  it('always reports a positive frequency inside the range', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const peak = dominantPeak(analyserSpectrum(noise(N, 0.5, seed)), SR)!;
+      expect(peak.hz).toBeGreaterThanOrEqual(20 - binHz / 2);
+      expect(peak.hz).toBeLessThanOrEqual(20_000 + binHz / 2);
+    }
+  });
+
   it('writes into the given result object', () => {
     const out = { hz: 0, db: 0 };
     expect(dominantPeak(analyserSpectrum(sine(1000, SR, N)), SR, 20, 20_000, -Infinity, out)).toBe(out);
