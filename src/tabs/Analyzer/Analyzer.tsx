@@ -67,7 +67,7 @@ interface Drag {
 }
 
 export function Analyzer() {
-  const [a4] = useSetting('a4'); // read-only here; set in the Tuner
+  const [a4] = useSetting('a4'); // shared concert pitch; read-only here
   const [bandsPerOctave, setBandsPerOctave] = useSetting('analyzer.bandsPerOctave');
   const [peakHold, setPeakHold] = useSetting('analyzer.peakHold');
   const [view, setView] = useState<AnalyzerView>('spectrum');
