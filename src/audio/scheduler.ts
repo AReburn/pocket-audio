@@ -160,13 +160,13 @@ export function advance(c: Cursor, from: number, until: number): { beats: Beat[]
 
 /**
  * Remove the ticks that are due at `now` from the front of a time-ordered
- * queue and return the latest of them (null if none). Used to light the beat
- * indicator when a beat is heard rather than when it was scheduled.
+ * queue and return them (oldest first). Used to light the beat indicator when
+ * a beat is heard rather than when it was scheduled.
  */
-export function popDue(queue: Beat[], now: number): Beat | null {
-  let due: Beat | null = null;
-  while (queue.length > 0 && queue[0]!.time <= now) due = queue.shift()!;
-  return due;
+export function popDue(queue: Beat[], now: number): Beat[] {
+  let n = 0;
+  while (n < queue.length && queue[n]!.time <= now) n++;
+  return queue.splice(0, n);
 }
 
 /**

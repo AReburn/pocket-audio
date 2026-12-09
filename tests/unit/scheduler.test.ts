@@ -243,12 +243,12 @@ describe('createScheduler', () => {
 });
 
 describe('popDue', () => {
-  it('drops due beats and returns the latest one', () => {
+  it('removes and returns the beats that are due, oldest first', () => {
     const q: Beat[] = [0.1, 0.2, 0.3].map((time, index) => ({ time, index, sub: 0, bar: 0 }));
-    expect(popDue(q, 0.05)).toBeNull();
-    expect(popDue(q, 0.25)?.time).toBe(0.2);
+    expect(popDue(q, 0.05)).toEqual([]);
+    expect(popDue(q, 0.25).map((b) => b.time)).toEqual([0.1, 0.2]);
     expect(q.map((b) => b.time)).toEqual([0.3]);
-    expect(popDue(q, 1)?.time).toBe(0.3);
-    expect(popDue(q, 2)).toBeNull();
+    expect(popDue(q, 0.3).map((b) => b.time)).toEqual([0.3]);
+    expect(popDue(q, 2)).toEqual([]);
   });
 });

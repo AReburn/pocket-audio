@@ -1,11 +1,184 @@
-import { Placeholder } from '../../ui/Placeholder';
+/**
+ * Metronome tab (#12): BPM, start/stop, time signature, accent, volume and a
+ * beat indicator that lights when each click is heard.
+ *
+ * Audio: `createScheduler` hands out ticks ~100 ms ahead on the AudioContext
+ * clock; each one is synthesized by `createClickPlayer` into `scope.output()`.
+ * Visuals: every scheduled tick goes into a queue, and a rAF loop pops the
+ * ones whose time has reached the speakers (`audibleTime`), so the pulse
+ * follows the audio clock rather than a timer. Everything stops in the effect
+ * cleanup, which runs on Stop and when the tab is left.
+ */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { getAudioContext, resumeAudio } from '../../audio/context';
+import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from '../../audio/scheduler';
+import { MAX_BPM, MIN_BPM } from '../../dsp/tempo';
+import { getSetting, useSetting } from '../../state/settings';
+import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
+import { useTabScope } from '../lifecycle';
+import { createClickPlayer, voiceFor, type ClickPlayer } from './sounds';
+import './metronome.css';
+
+/** Time signatures offered; each maps to a distinct beats-per-bar count. */
+export const TIME_SIGNATURES = [
+  { value: 2, label: '2/4' },
+  { value: 3, label: '3/4' },
+  { value: 4, label: '4/4' },
+  { value: 5, label: '5/4' },
+  { value: 6, label: '6/8' },
+  { value: 7, label: '7/8' },
+] as const;
+
+/** Most scheduled-but-not-yet-shown ticks kept (e.g. while rAF is paused in the background). */
+const MAX_QUEUE = 256;
+
+interface Pulse {
+  index: number;
+  /** Increments every beat, so the indicator re-triggers even with one beat per bar. */
+  seq: number;
+}
 
 export function Metronome() {
+  const scope = useTabScope();
+  const [bpm, setBpm] = useSetting('metronome.bpm');
+  const [beatsPerBar, setBeatsPerBar] = useSetting('metronome.beatsPerBar');
+  const [subdivisions] = useSetting('metronome.subdivisions');
+  const [accent, setAccent] = useSetting('metronome.accent');
+  const [volume, setVolume] = useSetting('metronome.volume');
+  const [playing, setPlaying] = useState(false);
+  const [pulse, setPulse] = useState<Pulse | null>(null);
+
+  const engine = useRef<{ scheduler: Scheduler; player: ClickPlayer } | null>(null);
+  const live = useRef({ accent, bpm, subdivisions });
+  live.current = { accent, bpm, subdivisions };
+
+  useEffect(() => {
+    if (!playing) return;
+    const ctx = getAudioContext();
+    const player = createClickPlayer(ctx, scope.output(), getSetting('metronome.volume'));
+    const queue: Beat[] = [];
+    const scheduler = createScheduler(ctx, {
+      bpm: getSetting('metronome.bpm'),
+      beatsPerBar: getSetting('metronome.beatsPerBar'),
+      subdivisions: getSetting('metronome.subdivisions'),
+      onBeat(beat) {
+        const l = live.current;
+        player.play(voiceFor(beat, l.accent), beat.time, 60 / l.bpm / l.subdivisions);
+        queue.push(beat);
+        if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE);
+      },
+    });
+
+    let seq = 0;
+    let raf = 0;
+    const frame = () => {
+      const heard = popDue(queue, audibleTime(ctx)).filter((b) => b.sub === 0);
+      const last = heard[heard.length - 1];
+      if (last) setPulse({ index: last.index, seq: (seq += heard.length) });
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    scheduler.start();
+    engine.current = { scheduler, player };
+    return () => {
+      engine.current = null;
+      scheduler.stop();
+      player.stop();
+      cancelAnimationFrame(raf);
+      setPulse(null);
+    };
+  }, [playing]);
+
+  useEffect(() => {
+    engine.current?.scheduler.update({ bpm, beatsPerBar, subdivisions });
+  }, [bpm, beatsPerBar, subdivisions]);
+
+  useEffect(() => {
+    engine.current?.player.setVolume(volume);
+  }, [volume]);
+
+  const toggle = async () => {
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    try {
+      await resumeAudio(); // inside the tap, as iOS requires
+    } catch {
+      return; // <AudioPrompt /> offers another try
+    }
+    if (scope.active) setPlaying(true);
+  };
+
+  const signature = TIME_SIGNATURES.find((s) => s.value === beatsPerBar)?.label ?? `${beatsPerBar}/4`;
+
   return (
-    <Placeholder
-      title="Metronome"
-      milestone="M3 – Metronome"
-      features={['20–300 BPM with tap tempo', 'Time signatures and accents', 'Visual beat pulse']}
-    />
+    <section class="metronome">
+      <h1 class="metronome-title">Metronome</h1>
+      <AudioPrompt />
+
+      <div
+        class="beats"
+        role="img"
+        aria-label={`${signature}, ${pulse ? `beat ${pulse.index + 1}` : 'stopped'}`}
+        data-tick={pulse?.seq ?? 0}
+      >
+        {Array.from({ length: beatsPerBar }, (_, i) => {
+          const on = pulse?.index === i;
+          const cls = `beat-dot${i === 0 && accent ? ' accent' : ''}${on ? ' on' : ''}`;
+          // Re-keying the lit dot restarts its flash animation on every beat.
+          return <span key={on ? `on-${pulse!.seq}` : i} class={cls} />;
+        })}
+      </div>
+
+      <div class="bpm">
+        <Stepper
+          class="bpm-stepper"
+          label="Tempo"
+          hideLabel
+          value={bpm}
+          min={MIN_BPM}
+          max={MAX_BPM}
+          format={(v) => String(Math.round(v))}
+          onChange={setBpm}
+        />
+        <div class="bpm-unit" aria-hidden="true">
+          BPM
+        </div>
+        <Slider label="Tempo" hideLabel hideValue value={bpm} min={MIN_BPM} max={MAX_BPM} onChange={setBpm} />
+      </div>
+
+      <div class="transport">
+        <button type="button" class="start-button" data-playing={playing} onClick={() => void toggle()}>
+          {playing ? 'Stop' : 'Start'}
+        </button>
+      </div>
+
+      <Segmented label="Time signature" options={TIME_SIGNATURES} value={beatsPerBar} onChange={setBeatsPerBar} />
+
+      <div class="metronome-row">
+        <span class="control-label" id="metronome-accent-label">
+          Accent first beat
+        </span>
+        <button
+          type="button"
+          role="switch"
+          class="switch"
+          aria-checked={accent}
+          aria-labelledby="metronome-accent-label"
+          onClick={() => setAccent((a) => !a)}
+        />
+      </div>
+
+      <Slider
+        label="Volume"
+        value={Math.round(volume * 100)}
+        min={0}
+        max={100}
+        format={(v) => `${v}%`}
+        onChange={(v) => setVolume(v / 100)}
+      />
+    </section>
   );
 }
