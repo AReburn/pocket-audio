@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FADE_SEC, ToneEngine } from '../../src/tabs/Tone/engine';
-import { TONE_GLIDE, toneSpec, volumeToGain, type EngineSpec } from '../../src/tabs/Tone/sound';
+import {
+  DRONE_GLIDE,
+  droneCutoff,
+  droneSpec,
+  TONE_GLIDE,
+  toneSpec,
+  volumeToGain,
+  type DroneOptions,
+  type EngineSpec,
+} from '../../src/tabs/Tone/sound';
 import { FakeContext, reaches } from './tone-fakes';
 
 const tone = (waveform: OscillatorType, hz: number, volume = 0.5): EngineSpec => ({
@@ -92,5 +101,59 @@ describe('ToneEngine', () => {
     expect(master.disconnected).toBe(false);
     vi.advanceTimersByTime(1000);
     expect(master.disconnected).toBe(true);
+  });
+});
+
+describe('ToneEngine drone', () => {
+  const G3 = { root: 55, fifth: true, octave: false, timbre: 'warm' } as const;
+  const droneAt = (d: DroneOptions): EngineSpec => ({ gain: volumeToGain(0.5), source: droneSpec(d, 440) });
+
+  it('runs three filtered saws (root, fifth, octave) through one low-pass', () => {
+    const { ctx } = setup(droneAt(G3));
+    expect(ctx.oscillators.map((o) => o.type)).toEqual(['sawtooth', 'sawtooth', 'sawtooth']);
+    expect(ctx.oscillators.map((o) => o.frequency.value)).toEqual([
+      expect.closeTo(196, 1),
+      expect.closeTo(294, 1),
+      expect.closeTo(392, 1),
+    ]);
+    expect(ctx.filters).toHaveLength(1);
+    const filter = ctx.filters[0]!;
+    expect(filter.type).toBe('lowpass');
+    for (const osc of ctx.oscillators) {
+      expect(reaches(osc, filter)).toBe(true);
+      expect(reaches(osc, ctx.destination)).toBe(true);
+    }
+  });
+
+  it('retunes and toggles intervals smoothly in place', () => {
+    const { ctx, engine } = setup(droneAt(G3));
+    ctx.currentTime = 5;
+    engine.update(droneAt({ ...G3, root: 57, octave: true })); // up to A3, add the octave
+
+    expect(ctx.oscillators).toHaveLength(3);
+    const [root, fifth, octave] = ctx.oscillators;
+    for (const osc of [root!, fifth!, octave!]) {
+      expect(osc.frequency.events).toEqual([expect.objectContaining({ kind: 'target', time: 5, timeConstant: DRONE_GLIDE })]);
+    }
+    expect(root!.frequency.settled).toBeCloseTo(220, 6);
+    expect(fifth!.frequency.settled).toBeCloseTo(330, 6);
+    expect(octave!.frequency.settled).toBeCloseTo(440, 6);
+    expect(ctx.filters[0]!.frequency.events.at(-1)).toMatchObject({ value: droneCutoff(220), timeConstant: DRONE_GLIDE });
+    // Gains in creation order: master, the source fade, then one per voice. They fade rather than jump.
+    const octaveGain = ctx.gains[4]!;
+    expect(octaveGain.gain.value).toBe(0);
+    expect(octaveGain.gain.events.at(-1)).toMatchObject({ kind: 'target', timeConstant: FADE_SEC / 3 });
+    expect(octaveGain.gain.settled).toBeGreaterThan(0);
+  });
+
+  it('crossfades between tone and drone, and between timbres', () => {
+    const { ctx, engine } = setup(tone('sine', 440));
+    engine.update(droneAt(G3));
+    expect(ctx.oscillators).toHaveLength(4);
+    expect(ctx.oscillators[0]!.stoppedAt).not.toBeNull();
+    engine.update(droneAt({ ...G3, timbre: 'sine' }));
+    expect(ctx.oscillators).toHaveLength(7);
+    expect(ctx.oscillators.slice(4).map((o) => o.type)).toEqual(['sine', 'sine', 'sine']);
+    expect(ctx.oscillators.slice(1, 4).every((o) => o.stoppedAt !== null)).toBe(true);
   });
 });

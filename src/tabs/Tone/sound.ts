@@ -1,6 +1,6 @@
 /**
  * Pure helpers for the Tone tab: safe gain mapping, the source specs the
- * engine plays, and readout formatting. No Web Audio here, so it is unit tested
+ * engine plays (tone and drone), note entry and readout formatting. No Web Audio here, so it is unit tested
  * in Node (tests/unit/tone-sound.test.ts).
  */
 import { centsBetween, frequencyToMidi, noteToFrequency } from '../../dsp/notes';
@@ -133,4 +133,68 @@ export function hzToNoteEntry(hz: number, a4: number): { note: number; cents: nu
   const note = clamp(Math.round(frequencyToMidi(f, a4)), NOTE_MIN, NOTE_MAX);
   const cents = clamp(Math.round(centsBetween(f, noteToFrequency(note, a4))), -CENTS_MAX, CENTS_MAX);
   return { note, cents };
+}
+
+// ---------------------------------------------------------------------------
+// Drone (#25)
+
+/** Drone root range, C1–B6. */
+export const DRONE_MIN = 24;
+export const DRONE_MAX = 95;
+export const DRONE_OCTAVE_MIN = 1;
+export const DRONE_OCTAVE_MAX = 6;
+
+/**
+ * Just (beatless) intervals above the root. A drone is what you tune against,
+ * so the fifth is a pure 3:2 rather than the equal-tempered one (2 cents flat),
+ * which would beat slowly against the root.
+ */
+export const FIFTH_RATIO = 3 / 2;
+export const OCTAVE_RATIO = 2;
+
+/** Relative level of root, fifth and octave: the root stays the strongest. */
+const DRONE_WEIGHTS = [1, 0.7, 0.6] as const;
+
+/** Time constant for drone retunes: a smooth ~0.1 s glide instead of a jump. */
+export const DRONE_GLIDE = 0.04;
+
+export interface DroneOptions {
+  root: number;
+  fifth: boolean;
+  octave: boolean;
+  timbre: 'warm' | 'sine';
+}
+
+/** Low-pass cutoff for the warm timbre: tracks the root so every note sounds equally mellow. */
+export function droneCutoff(rootHz: number): number {
+  return clamp(rootHz * 4, 300, 5000);
+}
+
+/**
+ * Root, fifth and octave voices (always three, so toggling an interval just
+ * fades its gain). Gains are normalized to constant power, so adding intervals
+ * doesn't make the drone much louder, and their sum stays below 1.7, so peaks
+ * stay below 0.7 even at full volume.
+ */
+export function droneSpec(drone: DroneOptions, a4: number): OscillatorSourceSpec {
+  const rootHz = noteToFrequency(clamp(Math.round(drone.root), DRONE_MIN, DRONE_MAX), a4);
+  const weights = [DRONE_WEIGHTS[0], drone.fifth ? DRONE_WEIGHTS[1] : 0, drone.octave ? DRONE_WEIGHTS[2] : 0];
+  const norm = 1 / Math.hypot(...weights);
+  const warm = drone.timbre === 'warm';
+  return {
+    kind: 'oscillators',
+    key: `drone:${drone.timbre}`,
+    type: warm ? 'sawtooth' : 'sine',
+    voices: [1, FIFTH_RATIO, OCTAVE_RATIO].map((ratio, i) => ({
+      frequency: rootHz * ratio,
+      gain: weights[i]! * norm,
+    })),
+    cutoff: warm ? droneCutoff(rootHz) : null,
+    glide: DRONE_GLIDE,
+  };
+}
+
+/** MIDI notes that sound in the drone: the root, then +7 and +12 semitones when enabled. */
+export function droneNotes(drone: DroneOptions): number[] {
+  return [drone.root, ...(drone.fifth ? [drone.root + 7] : []), ...(drone.octave ? [drone.root + 12] : [])];
 }

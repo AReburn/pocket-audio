@@ -177,3 +177,77 @@ test('note entry uses the shared A4 reference', async ({ page }) => {
   await expect(page.getByTestId('tone-note')).toHaveText('A4 +0¢');
   await expect(page.getByText('A4 = 442 Hz')).toBeVisible();
 });
+
+test('drone: G3 root with optional fifth and octave, retunes while playing', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await boot(page);
+  const note = page.getByTestId('tone-note');
+  const fifth = page.getByRole('button', { name: '+ Fifth' });
+  const octave = page.getByRole('button', { name: '+ Octave' });
+
+  await page.getByRole('radio', { name: 'Drone' }).click();
+  await expect(readout(page)).toHaveText('196.00 Hz');
+  await expect(note).toHaveText('G3 + D4');
+  await expect(fifth).toHaveAttribute('aria-pressed', 'true');
+  await expect(octave).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('radio', { name: 'Warm' })).toHaveAttribute('aria-checked', 'true');
+
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(async () => (await level(page)).rms).toBeGreaterThan(0.03);
+  await expect.poll(() => dominantHz(page)).toBeGreaterThan(193);
+  expect(await dominantHz(page)).toBeLessThan(199);
+
+  await fifth.click();
+  await octave.click();
+  await expect(fifth).toHaveAttribute('aria-pressed', 'false');
+  await expect(octave).toHaveAttribute('aria-pressed', 'true');
+  await expect(note).toHaveText('G3 + G4');
+
+  // Retune the root while it plays: same graph, new pitch.
+  await page.getByRole('radio', { name: 'A', exact: true }).click();
+  await expect(readout(page)).toHaveText('220.00 Hz');
+  await expect(note).toHaveText('A3 + A4');
+  await expect.poll(() => dominantHz(page)).toBeGreaterThan(217);
+  expect(await dominantHz(page)).toBeLessThan(223);
+  await page.getByRole('button', { name: 'Decrease Octave' }).click();
+  await expect(note).toHaveText('A2 + A3');
+  await expect(readout(page)).toHaveText('110.00 Hz');
+
+  await page.getByRole('radio', { name: 'Sine', exact: true }).click();
+  await expect.poll(async () => (await level(page)).rms).toBeGreaterThan(0.03);
+
+  // Drone off: back to the single tone, still playing.
+  await page.getByRole('radio', { name: 'Tone', exact: true }).click();
+  await expect(readout(page)).toHaveText('440.00 Hz');
+  await expect.poll(() => dominantHz(page)).toBeGreaterThan(437);
+  expect(await dominantHz(page)).toBeLessThan(443);
+
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect.poll(async () => (await level(page)).rms).toBeLessThan(1e-4);
+
+  // Drone settings persist.
+  await page.reload();
+  await page.getByRole('radio', { name: 'Drone' }).click();
+  await expect(note).toHaveText('A2 + A3');
+  await expect(page.getByRole('radio', { name: 'Sine', exact: true })).toHaveAttribute('aria-checked', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('leaving the tab while playing silences it', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await boot(page);
+  await page.getByRole('radio', { name: 'Drone' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(async () => (await level(page)).rms).toBeGreaterThan(0.03);
+
+  await page.getByRole('tab', { name: 'Tuner' }).click();
+  await expect(page.getByRole('tab', { name: 'Tuner' })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(async () => (await level(page)).rms).toBeLessThan(1e-4);
+
+  // Coming back starts stopped.
+  await page.getByRole('tab', { name: 'Tone' }).click();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

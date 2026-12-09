@@ -31,6 +31,10 @@ export interface Settings {
     note: number;
     /** Fine-tune for note entry, in cents. */
     cents: number;
+    /** Single tone or drone (root plus optional fifth and octave). */
+    mode: 'tone' | 'drone';
+    /** Drone root (MIDI, C1–B6), optional pure fifth and octave above it, and timbre (filtered saw or sine). */
+    drone: { root: number; fifth: boolean; octave: boolean; timbre: 'warm' | 'sine' };
   };
 }
 
@@ -38,7 +42,16 @@ export const DEFAULT_SETTINGS: Settings = {
   a4: 440,
   metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true },
   tuner: { preset: 'chromatic' },
-  tone: { waveform: 'sine', frequency: 440, gain: 0.5, entry: 'hz', note: 69, cents: 0 },
+  tone: {
+    waveform: 'sine',
+    frequency: 440,
+    gain: 0.5,
+    entry: 'hz',
+    note: 69,
+    cents: 0,
+    mode: 'tone',
+    drone: { root: 55, fifth: true, octave: false, timbre: 'warm' }, // G3: banjo-friendly
+  },
 };
 
 /** Version written with the data. Bump it (and add a migration) for breaking changes. */
@@ -92,6 +105,9 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'tone.entry': (v) => v === 'hz' || v === 'note',
   'tone.note': intInRange(24, 131),
   'tone.cents': inRange(-50, 50),
+  'tone.mode': (v) => v === 'tone' || v === 'drone',
+  'tone.drone.root': intInRange(24, 95),
+  'tone.drone.timbre': (v) => v === 'warm' || v === 'sine',
 };
 
 /** Upgrade functions: `MIGRATIONS[n]` turns version-n data into version n+1. */

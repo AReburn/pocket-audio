@@ -3,6 +3,13 @@ import { DEFAULT_SETTINGS, VALIDATORS } from '../../src/state/settings';
 import {
   CENTS_MAX,
   clampHz,
+  DRONE_MAX,
+  DRONE_MIN,
+  DRONE_OCTAVE_MAX,
+  DRONE_OCTAVE_MIN,
+  droneCutoff,
+  droneNotes,
+  droneSpec,
   formatCents,
   formatHz,
   hzToNoteEntry,
@@ -129,10 +136,71 @@ describe('note entry', () => {
     expect([cents(CENTS_MAX), cents(-CENTS_MAX), cents(CENTS_MAX + 1)]).toEqual([true, true, false]);
   });
 
-  it('formats cents with a sign', () => {
+  it('formats cents with a sign (note-entry readout)', () => {
     expect(formatCents(0)).toBe('+0¢');
     expect(formatCents(12.4)).toBe('+12¢');
     expect(formatCents(-7)).toBe('−7¢');
     expect(formatCents(-0.2)).toBe('+0¢');
+  });
+});
+
+describe('drone', () => {
+  const base = { root: 55, fifth: false, octave: false, timbre: 'warm' } as const;
+
+  it('defaults to a warm G3 drone with a fifth', () => {
+    const d = DEFAULT_SETTINGS.tone.drone;
+    expect(droneNotes(d)).toEqual([55, 62]); // G3 + D4
+    const spec = droneSpec(d, 440);
+    expect(spec.type).toBe('sawtooth');
+    expect(spec.cutoff).not.toBeNull();
+    expect(spec.voices[0]!.frequency).toBeCloseTo(196.0, 1);
+  });
+
+  it('uses a pure fifth and octave above the root, at the shared A4', () => {
+    const spec = droneSpec({ ...base, root: 57, fifth: true, octave: true }, 440);
+    expect(spec.voices.map((v) => v.frequency)).toEqual([220, 330, 440]);
+    expect(droneSpec({ ...base, root: 69 }, 442).voices[0]!.frequency).toBe(442);
+  });
+
+  it('always has three voices; disabled intervals are silent and the total power stays constant', () => {
+    for (const fifth of [false, true]) {
+      for (const octave of [false, true]) {
+        const { voices } = droneSpec({ ...base, fifth, octave }, 440);
+        expect(voices).toHaveLength(3);
+        expect(voices[1]!.gain > 0).toBe(fifth);
+        expect(voices[2]!.gain > 0).toBe(octave);
+        expect(Math.hypot(...voices.map((v) => v.gain))).toBeCloseTo(1, 10);
+        expect(voices[0]!.gain).toBeGreaterThan(Math.max(voices[1]!.gain, voices[2]!.gain));
+        // Peak stays well below full scale even at 100% volume.
+        expect(voices.reduce((s, v) => s + v.gain, 0) * MAX_GAIN).toBeLessThan(0.7);
+      }
+    }
+  });
+
+  it('keeps one key per timbre, so retuning and toggling glide instead of rebuilding', () => {
+    const a = droneSpec(base, 440);
+    expect(droneSpec({ ...base, root: 60, fifth: true, octave: true }, 432).key).toBe(a.key);
+    expect(droneSpec({ ...base, timbre: 'sine' }, 440).key).not.toBe(a.key);
+    expect(droneSpec(base, 440).glide).toBeGreaterThan(toneSpec('sine', 440).glide);
+  });
+
+  it('offers a sine timbre without a filter', () => {
+    const spec = droneSpec({ ...base, timbre: 'sine' }, 440);
+    expect(spec.type).toBe('sine');
+    expect(spec.cutoff).toBeNull();
+  });
+
+  it('tracks the root with the low-pass cutoff, within limits', () => {
+    expect(droneCutoff(196)).toBe(784);
+    expect(droneCutoff(40)).toBe(300);
+    expect(droneCutoff(2000)).toBe(5000);
+  });
+
+  it('clamps the root to the drone range, which matches the octave stepper and the settings validator', () => {
+    expect(droneSpec({ ...base, root: 10 }, 440).voices[0]!.frequency).toBeCloseTo(32.703, 3);
+    expect(DRONE_MIN).toBe((DRONE_OCTAVE_MIN + 1) * 12);
+    expect(DRONE_MAX).toBe((DRONE_OCTAVE_MAX + 1) * 12 + 11);
+    const valid = VALIDATORS['tone.drone.root']!;
+    expect([valid(DRONE_MIN), valid(DRONE_MAX), valid(DRONE_MIN - 1), valid(DRONE_MAX + 1)]).toEqual([true, true, false, false]);
   });
 });
