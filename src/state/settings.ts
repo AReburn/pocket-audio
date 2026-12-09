@@ -17,14 +17,14 @@ import { MAX_BPM, MIN_BPM } from '../dsp/tempo';
 export interface Settings {
   /** Concert pitch reference shared by Tuner, Tone and Analyzer, in Hz. */
   a4: number;
-  metronome: { bpm: number; beatsPerBar: number; subdivisions: number; accent: boolean };
+  metronome: { bpm: number; beatsPerBar: number; subdivisions: number; accent: boolean; volume: number };
   tuner: { preset: string };
   tone: { waveform: OscillatorType; frequency: number; gain: number };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   a4: 440,
-  metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true },
+  metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true, volume: 0.8 },
   tuner: { preset: 'chromatic' },
   tone: { waveform: 'sine', frequency: 440, gain: 0.5 },
 };
@@ -74,6 +74,7 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'metronome.bpm': inRange(MIN_BPM, MAX_BPM),
   'metronome.beatsPerBar': intInRange(1, 16),
   'metronome.subdivisions': intInRange(1, 8),
+  'metronome.volume': inRange(0, 1),
   'tone.waveform': (v) => v === 'sine' || v === 'square' || v === 'triangle' || v === 'sawtooth',
   'tone.frequency': inRange(20, 20_000),
   'tone.gain': inRange(0, 1),
