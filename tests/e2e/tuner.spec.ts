@@ -99,3 +99,34 @@ test('reads a 440 Hz reference as A4 within 1 cent', async ({ page }) => {
   await expect(page.getByTestId('tuner-cents')).toHaveText(/^\+(9|10|11) ¢$/);
   await expect(page.locator('.tuner-display')).not.toHaveClass(/in-tune/);
 });
+
+test('A4 calibration: 415–466 Hz in 1 Hz steps, applied to the reading and persisted', async ({ page }) => {
+  await steadyMic(page, 440);
+  await boot(page);
+  const a4 = page.getByRole('spinbutton', { name: 'A4 reference' });
+  await expect(a4).toHaveAttribute('aria-valuenow', '440');
+  await expect(a4).toHaveAttribute('aria-valuemin', '415');
+  await expect(a4).toHaveAttribute('aria-valuemax', '466');
+
+  await page.getByRole('button', { name: 'Start tuner' }).click();
+  await expect(page.getByTestId('tuner-cents')).toHaveText(/^(0|[+−]1) ¢$/);
+  await page.getByRole('button', { name: 'Increase A4 reference' }).click();
+  await page.getByRole('button', { name: 'Increase A4 reference' }).click();
+  await expect(a4).toHaveText('442 Hz');
+  await expect(page.locator('.tuner-ref')).toHaveText('A4 = 442 Hz');
+  // 440 Hz against A4 = 442 is 7.85 cents flat.
+  await expect(page.getByTestId('tuner-note')).toHaveText('A4');
+  await expect(page.getByTestId('tuner-cents')).toHaveText('−8 ¢');
+
+  await a4.press('End');
+  await expect(a4).toHaveText('466 Hz');
+  await a4.press('Home');
+  await expect(a4).toHaveText('415 Hz');
+  await a4.press('PageUp');
+  await expect(a4).toHaveText('425 Hz');
+
+  await page.reload();
+  await expect(page.getByRole('spinbutton', { name: 'A4 reference' })).toHaveText('425 Hz');
+  await page.getByRole('button', { name: 'Reset A4 to 440 Hz' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'A4 reference' })).toHaveText('440 Hz');
+});

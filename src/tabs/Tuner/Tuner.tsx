@@ -9,7 +9,7 @@ import { getAudioContext, resumeAudio } from '../../audio/context';
 import { useMic } from '../../audio/mic';
 import { startPitchDetector, type PitchDetector, type PitchDetectorMode } from '../../audio/worklets/pitchDetector';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, MicNotice } from '../../ui';
+import { AudioPrompt, MicNotice, Stepper } from '../../ui';
 import { useTabScope } from '../lifecycle';
 import { Needle } from './Needle';
 import { PRESETS, presetById, type TunerPreset } from './presets';
@@ -17,9 +17,13 @@ import { formatCents, formatHz, toReading, type TunerReading } from './reading';
 import { PitchTracker, type TrackedPitch } from './tracker';
 import './Tuner.css';
 
+/** The A4 range offered here (#20). The stored setting accepts 400–480 so other tabs can share it. */
+const A4_MIN = 415;
+const A4_MAX = 466;
+
 export function Tuner() {
   const scope = useTabScope();
-  const [a4] = useSetting('a4');
+  const [a4, setA4] = useSetting('a4');
   const [presetId, setPresetId] = useSetting('tuner.preset');
   const preset = presetById(presetId);
   const [listening, setListening] = useState(false);
@@ -80,6 +84,7 @@ export function Tuner() {
     <section class="tuner" aria-labelledby="tuner-title">
       <header class="tuner-head">
         <h1 id="tuner-title">Tuner</h1>
+        <span class="tuner-ref">A4 = {a4} Hz</span>
       </header>
 
       {listening && <AudioPrompt label="Tap to resume the tuner" />}
@@ -130,6 +135,26 @@ export function Tuner() {
             )}
           </select>
         </label>
+        <div class="tuner-a4">
+          <Stepper
+            label="A4 reference"
+            min={A4_MIN}
+            max={A4_MAX}
+            step={1}
+            value={a4}
+            onChange={setA4}
+            format={(v) => `${v} Hz`}
+          />
+          <button
+            type="button"
+            class="button tuner-a4-reset"
+            onClick={() => setA4(440)}
+            disabled={a4 === 440}
+            aria-label="Reset A4 to 440 Hz"
+          >
+            440
+          </button>
+        </div>
       </div>
     </section>
   );
