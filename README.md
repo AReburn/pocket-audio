@@ -1,0 +1,59 @@
+# Pocket Audio
+
+A lightweight installable web app (PWA) that replaces four separate music apps with one tabbed tool:
+
+| Tab | Replaces | Does |
+|---|---|---|
+| **Metronome** | Pulse | Sample-accurate click, tap tempo, time signatures, accents |
+| **Tuner** | PanoTuner | Chromatic needle and strobe, A4 calibration, instrument presets |
+| **Tone** | Sonic | Waveform and drone generator by frequency or note |
+| **Analyzer** | SonicTools | Log-frequency spectrum, peak hold, dominant note, level meter |
+
+Built with Vite, TypeScript and Preact. No backend; works offline once installed.
+
+## Getting started
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+```
+
+To try it on an iPhone during development, run `npm run dev -- --host` and open the LAN address in Safari.
+The microphone only works over HTTPS (or localhost), so use the deployed Pages build to test the Tuner and Analyzer on a phone.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Typecheck and production build into `dist/` |
+| `npm run preview` | Serve the production build on port 4173 |
+| `npm test` | Unit tests (Vitest) |
+| `npm run test:e2e` | Browser tests (Playwright, iPhone viewport) |
+| `npm run icons` | Re-render PNG icons from `public/icon.svg` |
+
+## Install on iPhone
+
+1. Open the deployed URL in Safari.
+2. Share → **Add to Home Screen**.
+3. Launch from the home screen icon. Allow microphone access when the Tuner or Analyzer asks.
+
+Known PWA limits: audio stops when the screen locks or the app is backgrounded.
+
+## Project layout
+
+```
+src/
+  app.tsx          app shell and bottom tab bar
+  tabs/            one folder per tab
+  audio/           AudioContext, mic input, metronome scheduler, worklets
+  dsp/             pure signal-processing functions (unit tested)
+  ui/              shared controls and icons
+  state/           persisted settings
+tests/
+  helpers/         synthetic signal generators
+  dsp/             unit tests
+  e2e/             Playwright tests
+```
+
+See [PLAN.md](PLAN.md) for the roadmap and [CONTRIBUTING.md](CONTRIBUTING.md) for the branch workflow.

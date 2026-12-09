@@ -1,0 +1,41 @@
+{
+  "name": "pocket-audio",
+  "version": "0.0.0",
+  "description": "Lightweight PWA: metronome, tuner, tone generator and spectrum analyzer in one tabbed app",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "icons": "node scripts/render-icons.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AReburn/pocket-audio.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/AReburn/pocket-audio/issues"
+  },
+  "homepage": "https://github.com/AReburn/pocket-audio#readme",
+  "dependencies": {
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,38 @@
+# Contributing
+
+## Branches
+
+| Branch | Purpose | Deploys |
+|---|---|---|
+| `main` | Released, working app. Only receives merges from `development`. | GitHub Pages, on every push |
+| `development` | Integration branch and the repo's default. All feature work merges here. | — |
+| `feature/<issue>-<slug>` | One issue per branch, cut from `development`. | — |
+| `fix/<issue>-<slug>` | Bug fixes, cut from `development`. | — |
+| `hotfix/<slug>` | Urgent fix for `main`. Merge to `main`, then back into `development`. | — |
+
+```
+feature/12-tap-tempo ──PR──▶ development ──release PR──▶ main ──▶ Pages
+```
+
+## Workflow
+
+1. Pick an issue from the current milestone and assign yourself.
+2. `git switch development && git pull && git switch -c feature/<issue>-<slug>`
+3. Commit in small steps. Run `npm run typecheck && npm test` before pushing.
+4. Open a PR into `development` with `Closes #<issue>` in the description. CI must pass.
+5. Squash-merge and delete the branch.
+
+## Releases
+
+When a milestone is complete:
+
+1. Open a PR from `development` into `main` titled `Release vX.Y.Z – <milestone>`.
+2. Merge with a merge commit (not squash) so `main` and `development` share history.
+3. Tag the merge commit on `main`: `git tag vX.Y.Z && git push --tags`.
+4. Pages deploys automatically. Run the real-device checklist in PLAN.md against the deployed build.
+
+## Conventions
+
+- DSP code in `src/dsp/` is pure functions with no DOM or Web Audio dependency, so it runs in worklets and in Vitest.
+- Every DSP function gets tests built from `tests/helpers/signals.ts` (sine, harmonics, noise).
+- Anything that touches audio output, the mic, or install behavior needs a real-iPhone check before release.
