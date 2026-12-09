@@ -23,7 +23,7 @@
 .an-graph {
   display: block;
   width: 100%;
-  height: clamp(200px, 38vh, 420px);
+  height: clamp(200px, 36vh, 420px);
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
