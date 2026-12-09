@@ -20,6 +20,8 @@ export interface Settings {
   metronome: { bpm: number; beatsPerBar: number; subdivisions: number; accent: boolean };
   tuner: { preset: string };
   tone: { waveform: OscillatorType; frequency: number; gain: number };
+  /** Spectrum resolution (bands per octave: 3, 6, 12 or 24) and whether the peak-hold trace is shown. */
+  analyzer: { bandsPerOctave: number; peakHold: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true },
   tuner: { preset: 'chromatic' },
   tone: { waveform: 'sine', frequency: 440, gain: 0.5 },
+  analyzer: { bandsPerOctave: 12, peakHold: true },
 };
 
 /** Version written with the data. Bump it (and add a migration) for breaking changes. */
@@ -77,6 +80,7 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'tone.waveform': (v) => v === 'sine' || v === 'square' || v === 'triangle' || v === 'sawtooth',
   'tone.frequency': inRange(20, 20_000),
   'tone.gain': inRange(0, 1),
+  'analyzer.bandsPerOctave': (v) => v === 3 || v === 6 || v === 12 || v === 24,
 };
 
 /** Upgrade functions: `MIGRATIONS[n]` turns version-n data into version n+1. */

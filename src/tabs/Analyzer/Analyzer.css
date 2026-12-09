@@ -1,0 +1,42 @@
+/* Analyzer tab (M6). Uses the palette variables from styles.css. */
+
+.analyzer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.an-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.an-header h1 { margin: 0; font-size: 22px; }
+
+.an-start { min-width: 96px; font-size: 17px; }
+.an-start[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+
+.an-graph {
+  display: block;
+  width: 100%;
+  height: clamp(200px, 38vh, 420px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  touch-action: pan-y;
+}
+
+.an-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.an-controls > :first-child { flex: 1; }
+
+.an-toggle { min-height: 46px; color: var(--muted); }
+.an-toggle[aria-pressed='true'] { border-color: var(--warn); color: var(--warn); }
