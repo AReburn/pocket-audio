@@ -36,3 +36,15 @@ When a milestone is complete:
 - DSP code in `src/dsp/` is pure functions with no DOM or Web Audio dependency, so it runs in worklets and in Vitest.
 - Every DSP function gets tests built from `tests/helpers/signals.ts` (sine, harmonics, noise).
 - Anything that touches audio output, the mic, or install behavior needs a real-iPhone check before release.
+- Non-DSP unit tests live in `tests/unit/`; component tests there opt into `// @vitest-environment happy-dom`.
+
+## Writing a tab
+
+Only the selected tab is mounted. Switching tabs unmounts it and ends its `TabScope` (`src/tabs/lifecycle.tsx`),
+so nothing keeps running in a hidden tab — the metronome included (deliberate default; see that file).
+
+- Connect sound to `useTabScope().output()`, not `ctx.destination`; it is faded out and disconnected on leave.
+- Start audio in `useEffect` and stop it in the cleanup. Use `useMic(enabled)` for the microphone.
+- Register anything started outside an effect with `scope.onLeave(stop)`.
+- Keep values that should survive a tab switch or restart in the settings store (`useSetting('metronome.bpm')`).
+- Use the shared controls from `src/ui` (`Stepper`, `Slider`, `Segmented`, `useCanvas`, `AudioPrompt`, `MicNotice`).

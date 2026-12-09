@@ -1,0 +1,136 @@
+/* Analyzer tab (M6). Uses the palette variables from styles.css. */
+
+.analyzer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.an-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.an-header h1 { margin: 0; font-size: 22px; }
+
+.an-start { min-width: 96px; font-size: 17px; }
+.an-start[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+
+.an-graph {
+  display: block;
+  width: 100%;
+  height: clamp(200px, 36vh, 420px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  touch-action: pan-y;
+}
+
+.an-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.an-controls > :first-child { flex: 1; }
+
+.an-toggle { min-height: 46px; color: var(--muted); }
+.an-toggle[aria-pressed='true'] { border-color: var(--warn); color: var(--warn); }
+
+.an-label { color: var(--muted); font-size: 13px; }
+
+/* Dominant frequency and note */
+.an-readout {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 62px;
+}
+
+.an-hz {
+  font-size: 34px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.an-note { text-align: right; }
+.an-note-name { font-size: 26px; font-weight: 600; }
+.an-cents {
+  display: inline-block;
+  min-width: 4.5ch;
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.an-cursor {
+  min-height: 1.4em;
+  margin: 6px 2px 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Level meter: a fixed gradient (−60…0 dBFS), revealed by a cover that shrinks from the right. */
+.an-level-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.an-level-values { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.an-level-values b { color: var(--text); font-weight: 500; }
+
+.an-meter {
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  /* green to −12 dBFS, amber to −3, red above */
+  background: linear-gradient(to right, var(--accent) 0 80%, var(--warn) 80% 95%, var(--danger) 95%);
+}
+
+.an-meter-cover {
+  position: absolute;
+  inset: 0;
+  transform-origin: right;
+  background: var(--border);
+  transition: transform 100ms linear;
+}
+
+.an-meter-peak {
+  position: absolute;
+  inset: 0;
+  transition: transform 100ms linear;
+}
+
+.an-meter-peak::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  width: 2px;
+  background: var(--text);
+}
+
+.an-caption { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+
+.an-meter-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

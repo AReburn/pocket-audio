@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { TABS, DEFAULT_TAB, isTabId, type TabId } from './tabs';
 import { unlockAudioOnFirstGesture } from './audio/context';
+import { TabScopeProvider } from './tabs/lifecycle';
 
 function tabFromHash(): TabId {
   const id = location.hash.replace(/^#/, '');
@@ -28,7 +29,10 @@ export function App() {
   return (
     <div class="app">
       <div class="panel" id={`panel-${current.id}`} role="tabpanel" aria-labelledby={`tab-${current.id}`}>
-        <Panel />
+        {/* Only the selected tab is mounted; switching unmounts the old one and ends its scope (#9). */}
+        <TabScopeProvider key={current.id} id={current.id}>
+          <Panel />
+        </TabScopeProvider>
       </div>
       <nav class="tabbar" role="tablist" aria-label="Tools">
         {TABS.map(({ id, label, icon: Icon }) => (
