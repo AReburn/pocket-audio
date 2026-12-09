@@ -3,7 +3,7 @@ import { getAudioContext, resumeAudio } from '../../audio/context';
 import { formatNote, frequencyToNote, midiOctave, noteToFrequency, NOTE_NAMES, pitchClass } from '../../dsp/notes';
 import { useSetting } from '../../state/settings';
 import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
-import { useTabScope } from '../lifecycle';
+import { useTabScope, useWakeLock } from '../lifecycle';
 import { ToneEngine } from './engine';
 import { NumberField } from './NumberField';
 import {
@@ -61,6 +61,7 @@ export function Tone() {
   const [cents, setCents] = useSetting('tone.cents');
   const [drone, setDrone] = useSetting('tone.drone');
   const [playing, setPlaying] = useState(false);
+  useWakeLock(playing);
 
   // In note entry the note is the source of truth (so it follows A4); otherwise the frequency is.
   const toneHz = entry === 'note' ? noteEntryHz(note, cents, a4) : frequency;

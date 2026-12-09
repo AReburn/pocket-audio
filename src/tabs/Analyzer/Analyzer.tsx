@@ -25,6 +25,7 @@ import { AudioPrompt, MicNotice, Segmented, clamp, useCanvas, type CanvasFrame, 
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
 import { formatDb, formatDbAbove, formatHz, formatHzShort, formatNoteReading } from './format';
 import { GridCache, drawSpectrum, plotArea, type SpectrumOverlay } from './spectrumView';
+import { useWakeLock } from '../lifecycle';
 import './Analyzer.css';
 
 type AnalyzerView = 'spectrum';
@@ -74,6 +75,7 @@ export function Analyzer() {
   const [listening, setListening] = useState(false);
   const [cursorHz, setCursorHz] = useState<number | null>(null);
   const mic = useMic(listening);
+  useWakeLock(listening);
 
   const engine = useMemo(() => new SpectrumEngine(bandsPerOctave), []);
   engine.setBandsPerOctave(bandsPerOctave);

@@ -18,7 +18,7 @@ import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from 
 import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
 import { getSetting, useSetting } from '../../state/settings';
 import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
-import { useTabScope } from '../lifecycle';
+import { useTabScope, useWakeLock } from '../lifecycle';
 import { createClickPlayer, voiceFor, type ClickPlayer } from './sounds';
 import './metronome.css';
 
@@ -50,6 +50,7 @@ export function Metronome() {
   const [volume, setVolume] = useSetting('metronome.volume');
   const [playing, setPlaying] = useState(false);
   const [pulse, setPulse] = useState<Pulse | null>(null);
+  useWakeLock(playing);
 
   const engine = useRef<{ scheduler: Scheduler; player: ClickPlayer } | null>(null);
   const live = useRef({ accent, bpm, subdivisions });

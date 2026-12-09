@@ -10,7 +10,7 @@ import { useMic } from '../../audio/mic';
 import { startPitchDetector, type PitchDetector, type PitchDetectorMode } from '../../audio/worklets/pitchDetector';
 import { useSetting } from '../../state/settings';
 import { AudioPrompt, MicNotice, Stepper } from '../../ui';
-import { useTabScope } from '../lifecycle';
+import { useTabScope, useWakeLock } from '../lifecycle';
 import { Needle } from './Needle';
 import { PRESETS, presetById, type TunerPreset } from './presets';
 import { formatCents, formatHz, toReading, type TunerReading } from './reading';
@@ -28,6 +28,7 @@ export function Tuner() {
   const preset = presetById(presetId);
   const [listening, setListening] = useState(false);
   const mic = useMic(listening);
+  useWakeLock(listening);
   const [pitch, setPitch] = useState<TrackedPitch | null>(null);
   const [mode, setMode] = useState<PitchDetectorMode | null>(null);
   const [failed, setFailed] = useState(false);

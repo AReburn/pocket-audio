@@ -46,5 +46,6 @@ so nothing keeps running in a hidden tab — the metronome included (deliberate 
 - Connect sound to `useTabScope().output()`, not `ctx.destination`; it is faded out and disconnected on leave.
 - Start audio in `useEffect` and stop it in the cleanup. Use `useMic(enabled)` for the microphone.
 - Register anything started outside an effect with `scope.onLeave(stop)`.
+- Keep the screen awake while running with `useWakeLock(running)`; it is released on stop and when the tab is left.
 - Keep values that should survive a tab switch or restart in the settings store (`useSetting('metronome.bpm')`).
 - Use the shared controls from `src/ui` (`Stepper`, `Slider`, `Segmented`, `useCanvas`, `AudioPrompt`, `MicNotice`).
