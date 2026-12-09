@@ -16,5 +16,5 @@
     "resolveJsonModule": true,
     "types": ["vite/client", "vite-plugin-pwa/client"]
   },
-  "include": ["src", "tests/dsp", "tests/helpers"]
+  "include": ["src", "tests/dsp", "tests/helpers", "tests/unit"]
 }

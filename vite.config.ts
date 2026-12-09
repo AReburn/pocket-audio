@@ -34,7 +34,7 @@ export default defineConfig({
     }),
   ],
   test: {
-    include: ['tests/dsp/**/*.test.ts', 'tests/helpers/**/*.test.ts', 'src/**/*.test.ts'],
+    include: ['tests/{dsp,helpers,unit}/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}'],
     environment: 'node',
   },
 });
