@@ -1,11 +1,289 @@
-import { Placeholder } from '../../ui/Placeholder';
+/**
+ * Analyzer tab (M6): live log-frequency spectrum of the microphone with peak
+ * hold (#28), the dominant frequency as a note, a relative level meter and a
+ * tap-to-read cursor (#29).
+ *
+ * Signal path: mic source → AnalyserNode (fftSize 8192, Blackman window
+ * built in). Nothing is connected to the speakers. The mic is held only while
+ * listening and is released when the tab is left (`useMic` unmounts).
+ *
+ * The canvas loop reads the analyser once per frame; readouts are signals
+ * updated ~10×/s, bound straight into the JSX, so the component itself does
+ * not re-render while running.
+ *
+ * Views: only the spectrum exists today. `VIEWS` and `DRAW` are keyed by view
+ * id so another view (an oscilloscope, #30) can be added without restructuring;
+ * the view picker appears once there is more than one.
+ */
+import { useSignal } from '@preact/signals';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { resumeAudio } from '../../audio/context';
+import { useMic } from '../../audio/mic';
+import { levelAtFrequency, logFrequency, logPosition } from '../../dsp/fft';
+import { useSetting } from '../../state/settings';
+import { AudioPrompt, MicNotice, Segmented, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
+import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
+import { formatDb, formatDbAbove, formatHz, formatHzShort, formatNoteReading } from './format';
+import { GridCache, drawSpectrum, plotArea, type SpectrumOverlay } from './spectrumView';
+import './Analyzer.css';
+
+type AnalyzerView = 'spectrum';
+
+const VIEWS: readonly SegmentedOption<AnalyzerView>[] = [{ value: 'spectrum', label: 'Spectrum' }];
+
+interface ViewState extends SpectrumOverlay {
+  engine: SpectrumEngine;
+  grid: GridCache;
+}
+
+const DRAW: Record<AnalyzerView, (frame: CanvasFrame, s: ViewState) => void> = {
+  spectrum: (frame, s) => drawSpectrum(frame, s.engine, s.grid, s),
+};
+
+const RESOLUTIONS: readonly SegmentedOption<number>[] = [
+  { value: 3, label: '1/3', ariaLabel: '1/3 octave' },
+  { value: 6, label: '1/6', ariaLabel: '1/6 octave' },
+  { value: 12, label: '1/12', ariaLabel: '1/12 octave' },
+  { value: 24, label: '1/24', ariaLabel: '1/24 octave' },
+];
+
+/** How often the text readouts and meter update, in ms. */
+const PUBLISH_MS = 100;
+/** Meter scale, dBFS. */
+const METER_MIN_DB = -60;
+const METER_TICKS = [-60, -40, -20, 0];
+/** Arrow keys move the cursor by 1/24 octave (1/3 octave with Shift). */
+const KEY_STEP_OCTAVES = 1 / 24;
+const NONE = '—';
+
+const meterFraction = (db: number) => clamp((db - METER_MIN_DB) / -METER_MIN_DB, 0, 1);
+
+interface Drag {
+  id: number;
+  startX: number;
+  moved: boolean;
+  /** The press started on the existing cursor: a tap there clears it. */
+  clear: boolean;
+}
 
 export function Analyzer() {
+  const [a4] = useSetting('a4'); // shared concert pitch; read-only here
+  const [bandsPerOctave, setBandsPerOctave] = useSetting('analyzer.bandsPerOctave');
+  const [peakHold, setPeakHold] = useSetting('analyzer.peakHold');
+  const [view, setView] = useState<AnalyzerView>('spectrum');
+  const [listening, setListening] = useState(false);
+  const [cursorHz, setCursorHz] = useState<number | null>(null);
+  const mic = useMic(listening);
+
+  const engine = useMemo(() => new SpectrumEngine(bandsPerOctave), []);
+  engine.setBandsPerOctave(bandsPerOctave);
+  // Mutable per-frame state, reused so drawing allocates nothing.
+  const viewState = useMemo<ViewState>(
+    () => ({ engine, grid: new GridCache(), peakHold, cursorHz: null, cursorDb: 0 }),
+    [],
+  );
+  viewState.peakHold = peakHold;
+  viewState.cursorHz = cursorHz;
+
+  const dominantHz = useSignal(NONE);
+  const dominantNote = useSignal('');
+  const dominantCents = useSignal('');
+  const rmsText = useSignal(NONE);
+  const peakText = useSignal(NONE);
+  const cursorText = useSignal('');
+  const meter = useRef<HTMLDivElement>(null);
+  const rmsBar = useRef<HTMLDivElement>(null);
+  const peakTick = useRef<HTMLDivElement>(null);
+  const lastPublish = useRef(-Infinity);
+
+  // Mic → analyser. The analyser has no outputs: nothing reaches the speakers.
+  const source = mic.source;
+  useEffect(() => {
+    if (!source) return;
+    const analyser = source.context.createAnalyser();
+    analyser.fftSize = FFT_SIZE;
+    analyser.smoothingTimeConstant = SMOOTHING;
+    source.connect(analyser);
+    engine.attach(analyser);
+    return () => {
+      engine.detach();
+      try {
+        source.disconnect(analyser);
+      } catch {
+        // Already disconnected when the mic handle was stopped first.
+      }
+    };
+  }, [source]);
+
+  const publish = () => {
+    const on = engine.running;
+    if (on && engine.hasDominant && engine.dominant.hz > 0) {
+      const { note, cents } = formatNoteReading(engine.dominant.hz, a4);
+      dominantHz.value = formatHz(engine.dominant.hz);
+      dominantNote.value = note;
+      dominantCents.value = cents;
+    } else {
+      dominantHz.value = NONE;
+      dominantNote.value = '';
+      dominantCents.value = '';
+    }
+    rmsText.value = on ? formatDbAbove(engine.rmsDb, METER_FLOOR_DB, 'dBFS') : NONE;
+    peakText.value = on ? formatDbAbove(engine.heldPeakDb, METER_FLOOR_DB, 'dBFS') : NONE;
+    meter.current?.setAttribute('aria-valuenow', on ? engine.rmsDb.toFixed(1) : String(METER_MIN_DB));
+    meter.current?.setAttribute('aria-valuetext', on ? `RMS ${rmsText.value}, peak ${peakText.value}` : 'Off');
+    // The bar is a fixed green→red gradient; a cover shrinking from the right reveals it up to the RMS level.
+    if (rmsBar.current) rmsBar.current.style.transform = `scaleX(${on ? 1 - meterFraction(engine.rmsDb) : 1})`;
+    if (peakTick.current) peakTick.current.style.transform = `translateX(${on ? meterFraction(engine.heldPeakDb) * 100 : 0}%)`;
+    const c = viewState.cursorHz;
+    cursorText.value =
+      c === null
+        ? 'Tap the graph to read a frequency and level'
+        : on
+          ? `${formatHzShort(c)} · ${formatDbAbove(viewState.cursorDb, MIN_DB)}`
+          : formatHzShort(c);
+  };
+
+  const canvas = useCanvas(
+    (frame) => {
+      engine.update(frame.dt);
+      const c = viewState.cursorHz;
+      viewState.cursorDb = c === null ? 0 : levelAtFrequency(engine.levels, engine.bands, c);
+      DRAW[view](frame, viewState);
+      // Static draws (not listening, or a cursor change) publish right away.
+      if (frame.dt === 0 || frame.time - lastPublish.current >= PUBLISH_MS) {
+        lastPublish.current = frame.time;
+        publish();
+      }
+    },
+    { animate: !!source },
+  );
+
+  const toggle = () => {
+    // Resume inside the tap: iOS only starts audio from a user gesture.
+    if (!listening) void resumeAudio().catch(() => {});
+    setListening(!listening);
+  };
+
+  // Tap or drag on the graph to place the read-out cursor; tap it again to clear it.
+  const drag = useRef<Drag | null>(null);
+  const hzAt = (el: HTMLElement, clientX: number) => {
+    const r = el.getBoundingClientRect();
+    const p = plotArea(r.width, r.height);
+    return logFrequency(clamp((clientX - r.left - p.left) / p.width, 0, 1), MIN_HZ, MAX_HZ);
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    const el = e.currentTarget as HTMLCanvasElement;
+    const r = el.getBoundingClientRect();
+    const p = plotArea(r.width, r.height);
+    const cx = cursorHz === null ? null : r.left + p.left + logPosition(cursorHz, MIN_HZ, MAX_HZ) * p.width;
+    const onCursor = cx !== null && Math.abs(e.clientX - cx) < 16;
+    drag.current = { id: e.pointerId, startX: e.clientX, moved: false, clear: onCursor };
+    el.setPointerCapture?.(e.pointerId);
+    if (!onCursor) setCursorHz(hzAt(el, e.clientX));
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (!d.moved && Math.abs(e.clientX - d.startX) > 4) d.moved = true;
+    if (d.moved) setCursorHz(hzAt(e.currentTarget as HTMLElement, e.clientX));
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (d.clear && !d.moved) setCursorHz(null);
+    drag.current = null;
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (dir) {
+      const step = e.shiftKey ? 1 / 3 : KEY_STEP_OCTAVES;
+      setCursorHz((hz) => clamp((hz ?? 1000) * 2 ** (dir * step), MIN_HZ, MAX_HZ));
+    } else if (e.key === 'Escape' && cursorHz !== null) {
+      setCursorHz(null);
+    } else return;
+    e.preventDefault();
+  };
+
   return (
-    <Placeholder
-      title="Analyzer"
-      milestone="M6 – Analyzer"
-      features={['Log-frequency spectrum with peak hold', 'Dominant frequency → note', 'Relative level meter (dBFS)']}
-    />
+    <section class="analyzer">
+      <header class="an-header">
+        <h1>Analyzer</h1>
+        <button type="button" class="button an-start" aria-pressed={listening} onClick={toggle}>
+          {!listening ? 'Start' : mic.status === 'requesting' ? 'Starting…' : 'Stop'}
+        </button>
+      </header>
+
+      <AudioPrompt />
+      {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
+
+      <div class="an-readout">
+        <div>
+          <div class="an-label">Dominant frequency</div>
+          <div class="an-hz" data-testid="dominant-hz">
+            {dominantHz}
+          </div>
+        </div>
+        <div class="an-note">
+          <span class="an-note-name" data-testid="dominant-note">
+            {dominantNote}
+          </span>
+          <span class="an-cents">{dominantCents}</span>
+          <div class="an-label">A4 = {a4} Hz</div>
+        </div>
+      </div>
+
+      {VIEWS.length > 1 && <Segmented label="View" hideLabel options={VIEWS} value={view} onChange={setView} />}
+
+      <div>
+        <canvas
+          ref={canvas}
+          class="an-graph"
+          role="img"
+          tabIndex={0}
+          aria-label="Spectrum, 20 Hz to 20 kHz on a log scale, −120 to 0 dB. Tap, or use the arrow keys, to read a point."
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => (drag.current = null)}
+          onKeyDown={onKeyDown}
+        />
+        <p class="an-cursor" data-testid="cursor-readout">
+          {cursorText}
+        </p>
+      </div>
+
+      <div class="an-level">
+        <div class="an-level-head">
+          <span class="an-label">Level</span>
+          <span class="an-level-values">
+            RMS <b>{rmsText}</b> · Peak <b>{peakText}</b>
+          </span>
+        </div>
+        <div
+          ref={meter}
+          class="an-meter"
+          role="meter"
+          aria-label="Input level, dBFS"
+          aria-valuemin={METER_MIN_DB}
+          aria-valuemax={0}
+        >
+          <div ref={rmsBar} class="an-meter-cover" />
+          <div ref={peakTick} class="an-meter-peak" />
+        </div>
+        <div class="an-meter-scale" aria-hidden="true">
+          {METER_TICKS.map((db) => (
+            <span key={db}>{db === 0 ? '0 dBFS' : formatDb(db, '').replace('.0', '')}</span>
+          ))}
+        </div>
+        <p class="an-caption">Relative to digital full scale, not a calibrated sound level (SPL).</p>
+      </div>
+
+      <div class="an-controls">
+        <Segmented label="Resolution (octave)" options={RESOLUTIONS} value={bandsPerOctave} onChange={setBandsPerOctave} />
+        <button type="button" class="button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
+          Peak hold
+        </button>
+      </div>
+    </section>
   );
 }
