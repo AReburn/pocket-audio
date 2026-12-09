@@ -3,6 +3,7 @@
  * engine plays, and readout formatting. No Web Audio here, so it is unit tested
  * in Node (tests/unit/tone-sound.test.ts).
  */
+import { centsBetween, frequencyToMidi, noteToFrequency } from '../../dsp/notes';
 import { clamp } from '../../ui/range';
 
 /** Frequency range of the generator in Hz. */
@@ -98,4 +99,38 @@ export function toneSpec(waveform: OscillatorType, frequency: number): Oscillato
 /** `'440.00 Hz'`; one decimal from 1 kHz up. */
 export function formatHz(hz: number): string {
   return `${hz.toFixed(hz < 1000 ? 2 : 1)} Hz`;
+}
+
+/** `'+0¢'`, `'−12¢'` (rounded to whole cents, with a real minus sign). */
+export function formatCents(cents: number): string {
+  const c = Math.round(cents);
+  return `${c < 0 ? '−' : '+'}${Math.abs(c)}¢`;
+}
+
+// ---------------------------------------------------------------------------
+// Note entry (#24)
+
+/** Note-entry range, C1–B9: inside 20 Hz–20 kHz for any A4 from 400 to 480 Hz and ±50 cents. */
+export const NOTE_MIN = 24;
+export const NOTE_MAX = 131;
+export const OCTAVE_MIN = 1;
+export const OCTAVE_MAX = 9;
+export const CENTS_MAX = 50;
+
+/** MIDI note from a pitch class (0 = C) and scientific octave, kept inside the note-entry range. */
+export function noteFromParts(pitchClass: number, octave: number): number {
+  return clamp((octave + 1) * 12 + pitchClass, NOTE_MIN, NOTE_MAX);
+}
+
+/** Frequency of a note plus a cents offset with the given A4, clamped to the generator range. */
+export function noteEntryHz(note: number, cents: number, a4: number): number {
+  return clampHz(noteToFrequency(note + cents / 100, a4));
+}
+
+/** Nearest note-entry setting for a frequency: the closest note and whole cents in ±50. */
+export function hzToNoteEntry(hz: number, a4: number): { note: number; cents: number } {
+  const f = clampHz(hz);
+  const note = clamp(Math.round(frequencyToMidi(f, a4)), NOTE_MIN, NOTE_MAX);
+  const cents = clamp(Math.round(centsBetween(f, noteToFrequency(note, a4))), -CENTS_MAX, CENTS_MAX);
+  return { note, cents };
 }

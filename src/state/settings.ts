@@ -19,14 +19,26 @@ export interface Settings {
   a4: number;
   metronome: { bpm: number; beatsPerBar: number; subdivisions: number; accent: boolean };
   tuner: { preset: string };
-  tone: { waveform: OscillatorType; frequency: number; gain: number };
+  tone: {
+    waveform: OscillatorType;
+    /** Tone frequency in Hz (the source of truth while `entry` is `'hz'`). */
+    frequency: number;
+    /** Volume as a 0–1 slider position; the Tone tab maps it to a capped output gain. */
+    gain: number;
+    /** How the tone is set: by Hz, or by note + cents (then `note`/`cents` are the source of truth). */
+    entry: 'hz' | 'note';
+    /** MIDI note for note entry (C1–B9). */
+    note: number;
+    /** Fine-tune for note entry, in cents. */
+    cents: number;
+  };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   a4: 440,
   metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true },
   tuner: { preset: 'chromatic' },
-  tone: { waveform: 'sine', frequency: 440, gain: 0.5 },
+  tone: { waveform: 'sine', frequency: 440, gain: 0.5, entry: 'hz', note: 69, cents: 0 },
 };
 
 /** Version written with the data. Bump it (and add a migration) for breaking changes. */
@@ -77,6 +89,9 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'tone.waveform': (v) => v === 'sine' || v === 'square' || v === 'triangle' || v === 'sawtooth',
   'tone.frequency': inRange(20, 20_000),
   'tone.gain': inRange(0, 1),
+  'tone.entry': (v) => v === 'hz' || v === 'note',
+  'tone.note': intInRange(24, 131),
+  'tone.cents': inRange(-50, 50),
 };
 
 /** Upgrade functions: `MIGRATIONS[n]` turns version-n data into version n+1. */

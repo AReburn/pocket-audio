@@ -66,3 +66,13 @@
 .tone-unit { color: var(--muted); }
 
 .tone-hint { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+
+/* Note picker: the 12 pitch classes as a 6 × 2 grid of the shared segmented control. */
+.tone-notes .segmented { display: grid; grid-template-columns: repeat(6, 1fr); }
+.tone-notes .segment { min-height: 44px; font-size: 17px; }
+
+/* Two steppers side by side. */
+.tone-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tone-pair .stepper-row { gap: 4px; }
+.tone-pair .stepper-btn { width: 44px; height: 44px; font-size: 24px; flex: none; }
+.tone-pair .stepper-value { min-width: 0; font-size: 22px; }

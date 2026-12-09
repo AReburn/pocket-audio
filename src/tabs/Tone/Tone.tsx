@@ -1,15 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio } from '../../audio/context';
-import { formatNote, frequencyToNote } from '../../dsp/notes';
+import { formatNote, frequencyToNote, midiOctave, NOTE_NAMES, pitchClass } from '../../dsp/notes';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, Segmented, Slider } from '../../ui';
+import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
 import { useTabScope } from '../lifecycle';
 import { ToneEngine } from './engine';
 import { NumberField } from './NumberField';
-import { formatHz, MAX_HZ, MIN_HZ, toneSpec, volumeToGain, WAVEFORMS, type EngineSpec } from './sound';
+import {
+  CENTS_MAX,
+  formatCents,
+  formatHz,
+  hzToNoteEntry,
+  MAX_HZ,
+  MIN_HZ,
+  noteEntryHz,
+  noteFromParts,
+  OCTAVE_MAX,
+  OCTAVE_MIN,
+  toneSpec,
+  volumeToGain,
+  WAVEFORMS,
+  type EngineSpec,
+} from './sound';
 import './tone.css';
 
-const formatCents = (c: number) => `${c < 0 ? '−' : '+'}${Math.abs(Math.round(c))}¢`;
+const ENTRY_OPTIONS = [
+  { value: 'hz', label: 'Hz' },
+  { value: 'note', label: 'Note' },
+] as const;
+
+const PITCH_OPTIONS = NOTE_NAMES.map((name, pc) => ({ value: pc, label: name }));
 
 export function Tone() {
   const scope = useTabScope();
@@ -17,11 +37,18 @@ export function Tone() {
   const [waveform, setWaveform] = useSetting('tone.waveform');
   const [frequency, setFrequency] = useSetting('tone.frequency');
   const [volume, setVolume] = useSetting('tone.gain');
+  const [entry, setEntry] = useSetting('tone.entry');
+  const [note, setNote] = useSetting('tone.note');
+  const [cents, setCents] = useSetting('tone.cents');
   const [playing, setPlaying] = useState(false);
 
+  // In note entry the note is the source of truth (so it follows A4); otherwise the frequency is.
+  const hz = entry === 'note' ? noteEntryHz(note, cents, a4) : frequency;
+  const reading = entry === 'note' ? { midi: note, cents } : frequencyToNote(hz, a4);
+
   const spec: EngineSpec = useMemo(
-    () => ({ gain: volumeToGain(volume), source: toneSpec(waveform, frequency) }),
-    [volume, waveform, frequency],
+    () => ({ gain: volumeToGain(volume), source: toneSpec(waveform, hz) }),
+    [volume, waveform, hz],
   );
 
   // One engine per play; it lives until Stop or until the tab is left (unmount runs the cleanup).
@@ -46,7 +73,16 @@ export function Tone() {
     setPlaying(true);
   };
 
-  const note = frequencyToNote(frequency, a4);
+  const changeEntry = (next: 'hz' | 'note') => {
+    if (next === 'note') {
+      const n = hzToNoteEntry(frequency, a4);
+      setNote(n.note);
+      setCents(n.cents);
+    } else {
+      setFrequency(Math.round(hz * 100) / 100);
+    }
+    setEntry(next);
+  };
 
   return (
     <section class="tone">
@@ -54,9 +90,9 @@ export function Tone() {
       <AudioPrompt />
 
       <div class="tone-readout">
-        <div class="tone-hz" data-testid="tone-hz">{formatHz(frequency)}</div>
+        <div class="tone-hz" data-testid="tone-hz">{formatHz(hz)}</div>
         <div class="tone-note" data-testid="tone-note">
-          {formatNote(note.midi)} {formatCents(note.cents)}
+          {formatNote(reading.midi)} {formatCents(reading.cents)}
         </div>
       </div>
 
@@ -65,27 +101,60 @@ export function Tone() {
       </button>
 
       <Segmented label="Waveform" options={WAVEFORMS} value={waveform} onChange={setWaveform} />
+      <Segmented label="Set by" options={ENTRY_OPTIONS} value={entry} onChange={changeEntry} />
 
-      <Slider
-        label="Frequency"
-        scale="log"
-        min={MIN_HZ}
-        max={MAX_HZ}
-        step={0.1}
-        value={frequency}
-        onChange={setFrequency}
-        format={formatHz}
-        hideValue
-      />
-      <NumberField
-        label="Frequency (Hz)"
-        unit="Hz"
-        min={MIN_HZ}
-        max={MAX_HZ}
-        value={frequency}
-        format={(v) => v.toFixed(2)}
-        onCommit={setFrequency}
-      />
+      {entry === 'hz' ? (
+        <>
+          <Slider
+            label="Frequency"
+            scale="log"
+            min={MIN_HZ}
+            max={MAX_HZ}
+            step={0.1}
+            value={frequency}
+            onChange={setFrequency}
+            format={formatHz}
+            hideValue
+          />
+          <NumberField
+            label="Frequency (Hz)"
+            unit="Hz"
+            min={MIN_HZ}
+            max={MAX_HZ}
+            value={frequency}
+            format={(v) => v.toFixed(2)}
+            onCommit={setFrequency}
+          />
+        </>
+      ) : (
+        <>
+          <Segmented
+            class="tone-notes"
+            label="Note"
+            options={PITCH_OPTIONS}
+            value={pitchClass(note)}
+            onChange={(pc) => setNote(noteFromParts(pc, midiOctave(note)))}
+          />
+          <div class="tone-pair">
+            <Stepper
+              label="Octave"
+              min={OCTAVE_MIN}
+              max={OCTAVE_MAX}
+              value={midiOctave(note)}
+              onChange={(oct) => setNote(noteFromParts(pitchClass(note), oct))}
+            />
+            <Stepper
+              label="Fine tune"
+              min={-CENTS_MAX}
+              max={CENTS_MAX}
+              largeStep={10}
+              value={cents}
+              onChange={setCents}
+              format={formatCents}
+            />
+          </div>
+        </>
+      )}
 
       <Slider
         label="Volume"

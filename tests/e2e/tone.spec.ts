@@ -128,3 +128,52 @@ test('volume changes the level and settings persist across a reload', async ({ p
   // Playback itself never resumes on its own after a reload.
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
 });
+
+test('note entry: note, octave and cents keep the frequency and note readouts in sync', async ({ page }) => {
+  await boot(page);
+  const note = page.getByTestId('tone-note');
+  await expect(note).toHaveText('A4 +0¢');
+
+  await page.getByRole('radio', { name: 'Note', exact: true }).click();
+  await expect(readout(page)).toHaveText('440.00 Hz');
+  await expect(note).toHaveText('A4 +0¢');
+  await expect(page.getByRole('radio', { name: 'A', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('spinbutton', { name: 'Octave' })).toHaveAttribute('aria-valuenow', '4');
+  await expect(page.getByRole('textbox', { name: 'Frequency (Hz)' })).toBeHidden();
+
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(() => dominantHz(page)).toBeGreaterThan(437);
+
+  await page.getByRole('radio', { name: 'C', exact: true }).click();
+  await expect(readout(page)).toHaveText('261.63 Hz');
+  await expect(note).toHaveText('C4 +0¢');
+  await expect.poll(() => dominantHz(page)).toBeLessThan(264);
+  expect(await dominantHz(page)).toBeGreaterThan(259);
+
+  await page.getByRole('button', { name: 'Increase Octave' }).click();
+  await expect(readout(page)).toHaveText('523.25 Hz');
+  await expect(note).toHaveText('C5 +0¢');
+
+  await page.getByRole('spinbutton', { name: 'Fine tune' }).press('PageUp');
+  await expect(note).toHaveText('C5 +10¢');
+  await expect(readout(page)).toHaveText('526.28 Hz');
+
+  // Back to Hz entry: the same frequency, now editable as a number.
+  await page.getByRole('radio', { name: 'Hz', exact: true }).click();
+  await expect(readout(page)).toHaveText('526.28 Hz');
+  await expect(note).toHaveText('C5 +10¢');
+  await expect(page.getByRole('textbox', { name: 'Frequency (Hz)' })).toHaveValue('526.28');
+  await expect.poll(() => dominantHz(page)).toBeGreaterThan(523);
+  expect(await dominantHz(page)).toBeLessThan(530);
+});
+
+test('note entry uses the shared A4 reference', async ({ page }) => {
+  await page.addInitScript(() => {
+    const settings = { a4: 442, tone: { entry: 'note', note: 69, cents: 0 } };
+    localStorage.setItem('pocket-audio:settings', JSON.stringify({ version: 1, settings }));
+  });
+  await boot(page);
+  await expect(readout(page)).toHaveText('442.00 Hz');
+  await expect(page.getByTestId('tone-note')).toHaveText('A4 +0¢');
+  await expect(page.getByText('A4 = 442 Hz')).toBeVisible();
+});
