@@ -130,3 +130,40 @@ test('A4 calibration: 415–466 Hz in 1 Hz steps, applied to the reading and per
   await page.getByRole('button', { name: 'Reset A4 to 440 Hz' }).click();
   await expect(page.getByRole('spinbutton', { name: 'A4 reference' })).toHaveText('440 Hz');
 });
+
+test('banjo preset highlights the nearest string with its offset and is remembered', async ({ page }) => {
+  await steadyMic(page, 196 * 2 ** (-20 / 1200)); // G3, 20 cents flat
+  await boot(page);
+  const instrument = page.getByRole('combobox', { name: 'Instrument' });
+  await expect(instrument).toHaveValue('chromatic');
+  await instrument.selectOption({ label: 'Banjo · Open G (gDGBD)' });
+  const strings = page.getByRole('list', { name: 'Banjo strings, Open G' });
+  await expect(strings.getByRole('listitem')).toHaveText(['G45', 'D34', 'G33', 'B32', 'D41']) // note, octave, string number;
+
+  await page.getByRole('button', { name: 'Start tuner' }).click();
+  const third = strings.getByRole('listitem', { name: 'String 3, G3' });
+  await expect(third).toHaveAttribute('aria-current', 'true');
+  await expect(third).toContainText('−20 ¢');
+  await expect(page.locator('.tuner-caption')).toHaveText('String 3');
+  await expect(page.getByTestId('tuner-note')).toHaveText('G3');
+
+  // The short 5th string, an octave above the 3rd.
+  await page.evaluate(() => ((window as unknown as Win).__osc!.frequency.value = 392));
+  await expect(strings.getByRole('listitem', { name: 'String 5, G4' })).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByTestId('tuner-note')).toHaveText('G4');
+
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Instrument' })).toHaveValue('banjo-open-g');
+});
+
+test('falls back to the main thread when AudioWorklet is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as { AudioWorkletNode?: unknown }).AudioWorkletNode;
+  });
+  await steadyMic(page, 440);
+  await boot(page);
+  await page.getByRole('button', { name: 'Start tuner' }).click();
+  await expect(page.getByText(/compatibility mode/)).toBeVisible();
+  await expect(page.getByTestId('tuner-note')).toHaveText('A4');
+  await expect(page.getByTestId('tuner-cents')).toHaveText(/^(0|[+−]1) ¢$/);
+});
