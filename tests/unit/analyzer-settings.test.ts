@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, createSettingsStore, mergeWithDefaults } from '../../
 
 describe('analyzer settings', () => {
   it('defaults to 1/12 octave with peak hold on', () => {
-    expect(DEFAULT_SETTINGS.analyzer).toEqual({ bandsPerOctave: 12, peakHold: true });
+    expect(DEFAULT_SETTINGS.analyzer).toEqual({ bandsPerOctave: 12, peakHold: true, view: 'spectrum' });
   });
 
   it('accepts only the offered resolutions', () => {
@@ -12,6 +12,13 @@ describe('analyzer settings', () => {
     }
     for (const bad of [0, 5, 48, 12.5, '12']) {
       expect(mergeWithDefaults({ analyzer: { bandsPerOctave: bad } }, DEFAULT_SETTINGS).analyzer.bandsPerOctave).toBe(12);
+    }
+  });
+
+  it('accepts only the spectrum and scope views', () => {
+    expect(mergeWithDefaults({ analyzer: { view: 'scope' } }, DEFAULT_SETTINGS).analyzer.view).toBe('scope');
+    for (const bad of ['waterfall', '', 1, null]) {
+      expect(mergeWithDefaults({ analyzer: { view: bad } }, DEFAULT_SETTINGS).analyzer.view).toBe('spectrum');
     }
   });
 
@@ -27,6 +34,6 @@ describe('analyzer settings', () => {
     expect(store.get('analyzer.bandsPerOctave')).toBe(12);
     store.set('analyzer.bandsPerOctave', 24);
     store.set('analyzer.peakHold', false);
-    expect(store.get('analyzer')).toEqual({ bandsPerOctave: 24, peakHold: false });
+    expect(store.get('analyzer')).toEqual({ bandsPerOctave: 24, peakHold: false, view: 'spectrum' });
   });
 });

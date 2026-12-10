@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDb, formatDbAbove, formatHz, formatHzShort, formatNoteReading } from '../../src/tabs/Analyzer/format';
+import { formatDb, formatDbAbove, formatHz, formatHzShort, formatMs, formatNoteReading, formatRange } from '../../src/tabs/Analyzer/format';
 
 describe('Analyzer readout formatting', () => {
   it('formats the dominant frequency with 0.1 Hz resolution', () => {
@@ -33,5 +33,15 @@ describe('Analyzer readout formatting', () => {
     expect(formatNoteReading(442, 440)).toEqual({ note: 'A4', cents: '+8 ¢' });
     expect(formatNoteReading(440, 442)).toEqual({ note: 'A4', cents: '−8 ¢' });
     expect(formatNoteReading(261.63, 440)).toEqual({ note: 'C4', cents: '0 ¢' });
+  });
+
+  it('formats scope scales without trailing zeros', () => {
+    expect(formatMs(0)).toBe('0');
+    expect(formatMs(0.2)).toBe('0.2');
+    expect(formatMs(2.5)).toBe('2.5');
+    expect(formatMs(50)).toBe('50');
+    expect(formatRange(1)).toBe('1');
+    expect(formatRange(0.5)).toBe('0.5');
+    expect(formatRange(0.02)).toBe('0.02');
   });
 });

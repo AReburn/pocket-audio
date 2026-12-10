@@ -102,3 +102,28 @@ test('resolution and peak hold persist across tab switches', async ({ page }) =>
   await expect(page.getByRole('radio', { name: '1/3 octave' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('button', { name: 'Peak hold' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('the scope view shows a triggered waveform; the view choice persists', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  await expect(page.getByRole('radiogroup', { name: 'View' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Spectrum' })).toHaveAttribute('aria-checked', 'true');
+
+  await page.getByRole('radio', { name: 'Scope' }).click();
+  await expect(page.getByRole('img', { name: /Oscilloscope/ })).toBeVisible();
+  // The fake mic's beep triggers the scope; it reports its auto scale. The beep repeats about once a
+  // second, so poll faster than that or the sampling can stay out of phase with it.
+  await expect
+    .poll(() => page.getByTestId('cursor-readout').innerText(), { intervals: [60], timeout: 15_000 })
+    .toMatch(/^\d+(\.\d+)? ms across · ±[\d.]+ full scale · triggered$/);
+  // Spectrum-only controls are hidden.
+  await expect(page.getByRole('button', { name: 'Peak hold' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Tuner' }).click();
+  await page.getByRole('tab', { name: 'Analyzer' }).click();
+  await expect(page.getByRole('radio', { name: 'Scope' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: 'Spectrum' }).click();
+  await expect(page.getByRole('button', { name: 'Peak hold' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

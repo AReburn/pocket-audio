@@ -34,3 +34,13 @@ export function formatNoteReading(hz: number, a4: number): { note: string; cents
   const cents = c > 0 ? `+${c} ¢` : c < 0 ? `${MINUS}${-c} ¢` : '0 ¢';
   return { note: formatNote(reading.midi), cents };
 }
+
+/** Milliseconds without trailing zeros: `'0'`, `'0.2'`, `'2.5'`, `'50'`. */
+export function formatMs(ms: number): string {
+  return String(Number(ms.toFixed(2)));
+}
+
+/** A scope range as a fraction of full scale: `'1'`, `'0.5'`, `'0.02'`. */
+export function formatRange(range: number): string {
+  return String(Number(range.toPrecision(2)));
+}

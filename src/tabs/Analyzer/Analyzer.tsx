@@ -17,9 +17,9 @@
  * updated ~10×/s, bound straight into the JSX, so the component itself does
  * not re-render while running.
  *
- * Views: only the spectrum exists today. `VIEWS` and `DRAW` are keyed by view
- * id so another view (an oscilloscope, #30) can be added without restructuring;
- * the view picker appears once there is more than one.
+ * Views: the spectrum and the oscilloscope (#30), chosen with the view picker
+ * and remembered. `VIEWS` and `DRAW` are keyed by view id. Both views read the
+ * same per-frame engine state, so the readouts and meter work in either.
  */
 import { useSignal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -30,22 +30,34 @@ import { levelAtFrequency, logFrequency, logPosition } from '../../dsp/fft';
 import { useSetting } from '../../state/settings';
 import { AudioPrompt, MicNotice, Segmented, StatusNote, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
-import { formatDb, formatDbAbove, formatHz, formatHzShort, formatNoteReading } from './format';
+import { TIME_STEPS_MS, RANGE_STEPS } from '../../dsp/scope';
+import { formatDb, formatDbAbove, formatHz, formatHzShort, formatMs, formatNoteReading, formatRange } from './format';
+import { ScopeGrid, drawScope } from './scopeView';
 import { GridCache, drawSpectrum, plotArea, type SpectrumOverlay } from './spectrumView';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import './Analyzer.css';
 
-type AnalyzerView = 'spectrum';
+type AnalyzerView = 'spectrum' | 'scope';
 
-const VIEWS: readonly SegmentedOption<AnalyzerView>[] = [{ value: 'spectrum', label: 'Spectrum' }];
+const VIEWS: readonly SegmentedOption<AnalyzerView>[] = [
+  { value: 'spectrum', label: 'Spectrum' },
+  { value: 'scope', label: 'Scope' },
+];
 
 interface ViewState extends SpectrumOverlay {
   engine: SpectrumEngine;
   grid: GridCache;
+  scopeGrid: ScopeGrid;
 }
 
 const DRAW: Record<AnalyzerView, (frame: CanvasFrame, s: ViewState) => void> = {
   spectrum: (frame, s) => drawSpectrum(frame, s.engine, s.grid, s),
+  scope: (frame, s) => drawScope(frame, s.engine, s.scopeGrid),
+};
+
+const GRAPH_LABELS: Record<AnalyzerView, string> = {
+  spectrum: 'Spectrum, 20 Hz to 20 kHz on a log scale, −120 to 0 dB. Tap, or use the arrow keys, to read a point.',
+  scope: 'Oscilloscope: the microphone waveform, triggered on a rising zero-crossing. The time and level scales adjust automatically.',
 };
 
 const RESOLUTIONS: readonly SegmentedOption<number>[] = [
@@ -78,7 +90,7 @@ export function Analyzer() {
   const [a4] = useSetting('a4'); // shared concert pitch; read-only here
   const [bandsPerOctave, setBandsPerOctave] = useSetting('analyzer.bandsPerOctave');
   const [peakHold, setPeakHold] = useSetting('analyzer.peakHold');
-  const [view, setView] = useState<AnalyzerView>('spectrum');
+  const [view, setView] = useSetting('analyzer.view');
   const [listening, setListening] = useState(false);
   const [cursorHz, setCursorHz] = useState<number | null>(null);
   const scope = useTabScope();
@@ -90,7 +102,7 @@ export function Analyzer() {
   engine.setBandsPerOctave(bandsPerOctave);
   // Mutable per-frame state, reused so drawing allocates nothing.
   const viewState = useMemo<ViewState>(
-    () => ({ engine, grid: new GridCache(), peakHold, cursorHz: null, cursorDb: 0 }),
+    () => ({ engine, grid: new GridCache(), scopeGrid: new ScopeGrid(), peakHold, cursorHz: null, cursorDb: 0 }),
     [],
   );
   viewState.peakHold = peakHold;
@@ -161,12 +173,17 @@ export function Analyzer() {
     if (rmsBar.current) rmsBar.current.style.transform = `scaleX(${on ? 1 - meterFraction(engine.rmsDb) : 1})`;
     if (peakTick.current) peakTick.current.style.transform = `translateX(${on ? meterFraction(engine.heldPeakDb) * 100 : 0}%)`;
     const c = viewState.cursorHz;
+    const sc = engine.scope;
     cursorText.value =
-      c === null
-        ? 'Tap the graph to read a frequency and level'
-        : on
-          ? `${formatHzShort(c)} · ${formatDbAbove(viewState.cursorDb, MIN_DB)}`
-          : formatHzShort(c);
+      view === 'scope'
+        ? on && sc.timeStep >= 0
+          ? `${formatMs(TIME_STEPS_MS[sc.timeStep]!)} ms across · ±${formatRange(RANGE_STEPS[sc.rangeStep]!)} full scale · ${sc.triggered ? 'triggered' : 'no trigger'}`
+          : 'Waveform appears when listening'
+        : c === null
+          ? 'Tap the graph to read a frequency and level'
+          : on
+            ? `${formatHzShort(c)} · ${formatDbAbove(viewState.cursorDb, MIN_DB)}`
+            : formatHzShort(c);
   };
 
   const canvas = useCanvas(
@@ -200,6 +217,7 @@ export function Analyzer() {
     return logFrequency(clamp((clientX - r.left - p.left) / p.width, 0, 1), MIN_HZ, MAX_HZ);
   };
   const onPointerDown = (e: PointerEvent) => {
+    if (view !== 'spectrum') return;
     const el = e.currentTarget as HTMLCanvasElement;
     const r = el.getBoundingClientRect();
     const p = plotArea(r.width, r.height);
@@ -222,6 +240,7 @@ export function Analyzer() {
     drag.current = null;
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (view !== 'spectrum') return;
     const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (dir) {
       const step = e.shiftKey ? 1 / 3 : KEY_STEP_OCTAVES;
@@ -270,8 +289,8 @@ export function Analyzer() {
           ref={canvas}
           class="an-graph"
           role="img"
-          tabIndex={0}
-          aria-label="Spectrum, 20 Hz to 20 kHz on a log scale, −120 to 0 dB. Tap, or use the arrow keys, to read a point."
+          tabIndex={view === 'spectrum' ? 0 : undefined}
+          aria-label={GRAPH_LABELS[view]}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -309,12 +328,14 @@ export function Analyzer() {
         <p class="an-caption">Relative to digital full scale, not a calibrated sound level (SPL).</p>
       </div>
 
-      <div class="an-controls">
-        <Segmented label="Resolution (octave)" options={RESOLUTIONS} value={bandsPerOctave} onChange={setBandsPerOctave} />
-        <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
-          Peak hold
-        </button>
-      </div>
+      {view === 'spectrum' && (
+        <div class="an-controls">
+          <Segmented label="Resolution (octave)" options={RESOLUTIONS} value={bandsPerOctave} onChange={setBandsPerOctave} />
+          <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
+            Peak hold
+          </button>
+        </div>
+      )}
     </section>
   );
 }
