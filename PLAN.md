@@ -78,8 +78,8 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 - [ ] The AudioWorklet loads in Safari and in the installed app (no "compatibility mode" notice), also offline
 - [ ] Nothing is audible from the speaker while tuning and there is no feedback (muted connection to the tab bus)
 - [ ] Gate (clarity 0.8, RMS −54 dBFS): a quiet room gives no readings, a decaying banjo string holds instead of jittering, the needle is responsive while turning a peg
-- [ ] Banjo: the 5th string (G4) and 3rd string (G3) are told apart; bass E1 (41 Hz) reads on the phone mic
-- [ ] The instrument `<select>` opens the iOS picker wheel; the A4 stepper and 440 reset are easy to tap
+- [ ] The banjo 5th string (G4) and 3rd string (G3) read as different notes; bass E1 (41 Hz) reads on the phone mic
+- [ ] The A4 pill in the header opens the stepper; the stepper and 440 reset are easy to tap, and the pill closes again
 - [ ] The whole tab fits without scrolling in Safari on a 6.1″ iPhone (it does at 390 × 664 in tests)
 
 ### Tone

@@ -1,16 +1,15 @@
-/** Turns a tracked pitch into what the Tuner screen shows (#19, #20, #21). Pure. */
-import { frequencyToNote, midiOctave, NOTE_NAMES, pitchClass, formatNote } from '../../dsp/notes';
-import { nearestString, type StringMatch, type TunerPreset } from './presets';
+/** Turns a tracked pitch into what the Tuner screen shows (#19, #20). Pure. */
+import { frequencyToNote, NOTE_NAMES, pitchClass, midiOctave } from '../../dsp/notes';
 import type { TrackedPitch } from './tracker';
 
 /** Within this many cents of the target the display turns green. */
 export const IN_TUNE_CENTS = 3;
 
 export interface TunerReading {
-  /** Target pitch class, e.g. `'G'` or `'C♯'`: the nearest note, or the nearest string's note. */
+  /** Pitch class of the nearest note, e.g. `'G'` or `'C♯'`. */
   name: string;
   octave: number;
-  /** Signed offset from the target (positive = sharp). In [−50, 50) chromatically; unbounded for a string. */
+  /** Signed offset from the target (positive = sharp). In [−50, 50). */
   cents: number;
   /** Detected (smoothed) frequency in Hz. */
   frequency: number;
@@ -18,27 +17,18 @@ export interface TunerReading {
   inTune: boolean;
   /** False while the display is holding the last note. */
   live: boolean;
-  /** The matched string when an instrument preset is selected. */
-  string: StringMatch | null;
-  /** The nearest chromatic note actually heard, e.g. `'C♯3'`. */
-  heard: string;
 }
 
-export function toReading(pitch: TrackedPitch, preset: TunerPreset, a4: number): TunerReading {
+export function toReading(pitch: TrackedPitch, a4: number): TunerReading {
   const note = frequencyToNote(pitch.frequency, a4);
-  const string = nearestString(pitch.frequency, preset, a4);
-  const midi = string ? string.string.midi : note.midi;
-  const cents = string ? string.cents : note.cents;
   return {
-    name: NOTE_NAMES[pitchClass(midi)]!,
-    octave: midiOctave(midi),
-    cents,
+    name: NOTE_NAMES[pitchClass(note.midi)]!,
+    octave: midiOctave(note.midi),
+    cents: note.cents,
     frequency: pitch.frequency,
-    targetHz: string ? string.targetHz : note.targetHz,
-    inTune: Math.abs(cents) <= IN_TUNE_CENTS,
+    targetHz: note.targetHz,
+    inTune: Math.abs(note.cents) <= IN_TUNE_CENTS,
     live: pitch.live,
-    string,
-    heard: formatNote(note.midi),
   };
 }
 
