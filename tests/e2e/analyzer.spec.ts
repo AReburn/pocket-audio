@@ -198,3 +198,61 @@ test('Save image opens the share sheet with the PNG where the Web Share API can 
     .toEqual([{ name: expect.stringMatching(/^pocket-audio-scope-\d{8}-\d{6}\.png$/), type: 'image/png', size: expect.any(Number) }]);
   expect(downloaded).toBe(false);
 });
+
+test('the A-weighted level is an uncalibrated estimate until an offset is set; the offset persists', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const value = page.getByTestId('dba-value');
+  const caption = page.getByTestId('dba-caption');
+  await expect(value).toHaveText(/^(−?\d+\.\d|< −100) dBFS\(A\)$/, { timeout: 10_000 });
+  await expect(caption).toContainText('Uncalibrated estimate');
+  // The existing dBFS meter is still there.
+  await expect(page.getByRole('meter', { name: 'Input level, dBFS' })).toBeVisible();
+
+  await page.getByRole('button', { name: /^More/ }).click();
+  const offset = page.getByRole('spinbutton', { name: 'Calibration offset' });
+  await expect(offset).toHaveAttribute('aria-valuetext', 'Off, uncalibrated');
+  await offset.focus();
+  for (let i = 0; i < 9; i++) await page.keyboard.press('PageUp'); // +10 dB each
+  await expect(offset).toHaveAttribute('aria-valuetext', 'plus 90 decibels');
+  await expect(value).toHaveText(/^(\d+\.\d|< \d+) dB\(A\)$/);
+  await expect(caption).toContainText('Estimate: A-weighted level plus your +90 dB offset');
+
+  // Calibrate from a reference reading while the beep is sounding.
+  await page.getByPlaceholder('e.g. 62').fill('62');
+  await expect
+    .poll(
+      async () => {
+        await page.getByRole('button', { name: 'Set offset' }).click();
+        return page.getByTestId('calibration-note').innerText();
+      },
+      { intervals: [60], timeout: 15_000 },
+    )
+    .toMatch(/^Offset set to \+\d+ dB\.$/);
+  const set = Number((await page.getByTestId('calibration-note').innerText()).match(/\+(\d+)/)![1]);
+  expect(set).toBeGreaterThan(30); // a full-scale beep reads a few dB below 0 dBFS(A): 62 dB(A) needs about +65
+
+  // It persists across tab switches and can be turned off again.
+  await page.getByRole('tab', { name: 'Tuner' }).click();
+  await page.getByRole('tab', { name: 'Analyzer' }).click();
+  await page.getByRole('button', { name: /^More/ }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Calibration offset' })).toHaveAttribute('aria-valuetext', `plus ${set} decibels`);
+  await page.getByRole('spinbutton', { name: 'Calibration offset' }).focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('spinbutton', { name: 'Calibration offset' })).toHaveAttribute('aria-valuetext', 'Off, uncalibrated');
+  await expect(page.getByTestId('dba-caption')).toContainText('Uncalibrated estimate');
+  expect(errors).toEqual([]);
+});
+
+test('the level readouts keep updating while the graph is scrolled out of view', async ({ page }) => {
+  await start(page);
+  await expect(page.getByTestId('dba-value')).toHaveText(/dBFS\(A\)$/, { timeout: 10_000 });
+  await page.getByRole('button', { name: /^More/ }).click(); // opening it makes the screen long enough to scroll the graph away
+  await page.locator('.panel').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(page.locator('canvas.an-graph')).not.toBeInViewport();
+  const seen = new Set<string>();
+  await expect
+    .poll(async () => seen.add(await page.getByTestId('dba-value').innerText()).size, { intervals: [60], timeout: 15_000 })
+    .toBeGreaterThan(1); // the beep comes and goes
+});

@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, createSettingsStore, mergeWithDefaults } from '../../
 
 describe('analyzer settings', () => {
   it('defaults to 1/12 octave with peak hold on', () => {
-    expect(DEFAULT_SETTINGS.analyzer).toEqual({ bandsPerOctave: 12, peakHold: true, view: 'spectrum' });
+    expect(DEFAULT_SETTINGS.analyzer).toEqual({ bandsPerOctave: 12, peakHold: true, view: 'spectrum', calibrationDb: 0 });
   });
 
   it('accepts only the offered resolutions', () => {
@@ -22,6 +22,18 @@ describe('analyzer settings', () => {
     }
   });
 
+  it('keeps a calibration offset between 0 (off) and 160 dB', () => {
+    const offset = (v: unknown) => mergeWithDefaults({ analyzer: { calibrationDb: v } }, DEFAULT_SETTINGS).analyzer.calibrationDb;
+    expect(offset(94.5)).toBe(94.5);
+    expect(offset(160)).toBe(160);
+    for (const bad of [-1, 161, '90', NaN, null]) expect(offset(bad)).toBe(0);
+    const store = createSettingsStore(null);
+    store.set('analyzer.calibrationDb', 200);
+    expect(store.get('analyzer.calibrationDb')).toBe(0);
+    store.set('analyzer.calibrationDb', 103);
+    expect(store.get('analyzer.calibrationDb')).toBe(103);
+  });
+
   it('stored data from before the analyzer block picks up the defaults', () => {
     const merged = mergeWithDefaults({ a4: 442 }, DEFAULT_SETTINGS);
     expect(merged.a4).toBe(442);
@@ -34,6 +46,6 @@ describe('analyzer settings', () => {
     expect(store.get('analyzer.bandsPerOctave')).toBe(12);
     store.set('analyzer.bandsPerOctave', 24);
     store.set('analyzer.peakHold', false);
-    expect(store.get('analyzer')).toEqual({ bandsPerOctave: 24, peakHold: false, view: 'spectrum' });
+    expect(store.get('analyzer')).toEqual({ bandsPerOctave: 24, peakHold: false, view: 'spectrum', calibrationDb: 0 });
   });
 });

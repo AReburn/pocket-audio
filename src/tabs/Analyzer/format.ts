@@ -44,3 +44,13 @@ export function formatMs(ms: number): string {
 export function formatRange(range: number): string {
   return String(Number(range.toPrecision(2)));
 }
+
+/**
+ * A-weighted level: with a calibration offset (> 0) an estimated sound level `'62.4 dB(A)'`, otherwise the
+ * uncalibrated level relative to full scale `'−38.4 dBFS(A)'`. Levels at the floor read `'< …'`.
+ */
+export function formatLevelA(dbfsA: number, offsetDb: number, floorDbfs: number): string {
+  return offsetDb > 0
+    ? formatDbAbove(dbfsA + offsetDb, floorDbfs + offsetDb, 'dB(A)')
+    : formatDbAbove(dbfsA, floorDbfs, 'dBFS(A)');
+}

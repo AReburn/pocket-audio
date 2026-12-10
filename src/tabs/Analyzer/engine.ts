@@ -18,6 +18,7 @@ import {
   type SpectralPeak,
 } from '../../dsp/fft';
 import { measureLevel, toDb, type Level } from '../../dsp/level';
+import { aWeightPowerGains, spectrumLevelDb } from '../../dsp/weighting';
 import { TIME_STEPS_MS, createTriggerResult, findTrigger, pickRange, pickTimeScale } from '../../dsp/scope';
 
 /** 8192 points: 5.9 Hz bins at 48 kHz, a 171 ms window (#28). */
@@ -80,6 +81,8 @@ export class SpectrumEngine {
   rmsDb = METER_FLOOR_DB;
   peakDb = METER_FLOOR_DB;
   heldPeakDb = METER_FLOOR_DB;
+  /** A-weighted level in dBFS, from the spectrum (#32); not calibrated, see `calibrationDb` in the tab. */
+  dbaDb = METER_FLOOR_DB;
   /** True while an analyser is attached. */
   running = false;
   /** Latest time-domain frame (`FFT_SIZE` samples) and the scope window within it. */
@@ -91,6 +94,8 @@ export class SpectrumEngine {
   private map: BandMap | null = null;
   private spectrum = new Float32Array(FFT_SIZE / 2);
   private trigger = createTriggerResult();
+  private aGains = new Float32Array(FFT_SIZE / 2);
+  private aGainsKey = '';
   private level: Level = { rms: 0, peak: 0 };
   private found: SpectralPeak = { hz: 0, db: 0 };
   private sinceDominantMs = Infinity;
@@ -138,7 +143,7 @@ export class SpectrumEngine {
     this.peaks.fill(FLOOR_DB);
     this.hasDominant = false;
     this.sinceDominantMs = Infinity;
-    this.rmsDb = this.peakDb = this.heldPeakDb = METER_FLOOR_DB;
+    this.rmsDb = this.peakDb = this.heldPeakDb = this.dbaDb = METER_FLOOR_DB;
     this.scope.timeStep = this.scope.rangeStep = -1;
     this.scope.window = 0;
     this.scope.triggered = false;
@@ -153,6 +158,7 @@ export class SpectrumEngine {
     const spectrum = this.spectrum;
     analyser.getFloatFrequencyData(spectrum);
     for (let k = 0; k < spectrum.length; k++) spectrum[k]! += BLACKMAN_SINE_CORRECTION_DB;
+    this.dbaDb = spectrumLevelDb(spectrum, this.aGains, METER_FLOOR_DB);
     bandLevels(spectrum, this.map, 'max', this.levels);
     peakHold(this.peaks, this.levels, (PEAK_DECAY_DB_PER_SEC * dt) / 1000, this.peaks);
 
@@ -197,6 +203,13 @@ export class SpectrumEngine {
     if (!this.analyser) return;
     this.map = mapBands(this.bands, this.analyser.context.sampleRate, this.analyser.fftSize);
     if (this.spectrum.length !== this.analyser.frequencyBinCount) this.spectrum = new Float32Array(this.analyser.frequencyBinCount);
+    // A-weighting per bin, rebuilt only when the sample rate or size changes.
+    const key = `${this.analyser.context.sampleRate}/${this.analyser.frequencyBinCount}`;
+    if (key !== this.aGainsKey) {
+      if (this.aGains.length !== this.analyser.frequencyBinCount) this.aGains = new Float32Array(this.analyser.frequencyBinCount);
+      aWeightPowerGains(this.aGains.length, this.analyser.context.sampleRate, this.aGains);
+      this.aGainsKey = key;
+    }
     if (this.samples.length !== this.analyser.fftSize) this.samples = new Float32Array(this.analyser.fftSize);
   }
 }

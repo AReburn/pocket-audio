@@ -38,9 +38,10 @@ export interface Settings {
   };
   /**
    * Spectrum resolution (bands per octave: 3, 6, 12 or 24), whether the peak-hold trace is shown,
-   * and the graph: spectrum or oscilloscope.
+   * the graph (spectrum or oscilloscope), and the dB(A) calibration offset: dB added to the A-weighted
+   * dBFS level to estimate sound pressure level (0 = not calibrated).
    */
-  analyzer: { bandsPerOctave: number; peakHold: boolean; view: 'spectrum' | 'scope' };
+  analyzer: { bandsPerOctave: number; peakHold: boolean; view: 'spectrum' | 'scope'; calibrationDb: number };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,7 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
     mode: 'tone',
     drone: { root: 55, fifth: true, octave: false, timbre: 'warm' }, // G3: banjo-friendly
   },
-  analyzer: { bandsPerOctave: 12, peakHold: true, view: 'spectrum' },
+  analyzer: { bandsPerOctave: 12, peakHold: true, view: 'spectrum', calibrationDb: 0 },
 };
 
 /** Version written with the data. Bump it (and add a migration) for breaking changes. */
@@ -117,6 +118,7 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'tone.drone.timbre': (v) => v === 'warm' || v === 'sine',
   'analyzer.bandsPerOctave': (v) => v === 3 || v === 6 || v === 12 || v === 24,
   'analyzer.view': (v) => v === 'spectrum' || v === 'scope',
+  'analyzer.calibrationDb': inRange(0, 160),
 };
 
 /** Upgrade functions: `MIGRATIONS[n]` turns version-n data into version n+1. */

@@ -127,3 +127,44 @@
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
 }
+
+/* A-weighted level */
+.an-dba { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.an-dba .an-level-head { margin-bottom: 0; }
+.an-dba-value { font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Collapsible "More": dB(A) calibration */
+.an-more { display: flex; flex-direction: column; gap: var(--space-3); }
+.an-more-toggle { align-self: flex-start; color: var(--muted); }
+.an-more-toggle[aria-expanded='true'] { color: var(--text); }
+.an-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.an-more-title { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.an-more-body .an-caption { margin: 0; font-size: var(--text-xs); line-height: 1.4; }
+.an-more-body .an-caption:empty { display: none; }
+.an-ref { display: flex; align-items: flex-end; gap: var(--space-3); }
+.an-ref-field { flex: 1; min-width: 0; display: block; }
+.an-ref-row { display: flex; align-items: center; gap: var(--space-2); }
+.an-unit { color: var(--muted); }
+.an-input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: max(16px, var(--text-md)); /* 16 px or more, or iOS zooms in on focus */
+  font-variant-numeric: tabular-nums;
+  user-select: text; /* body disables selection, which breaks editing in iOS Safari */
+  -webkit-user-select: text;
+}

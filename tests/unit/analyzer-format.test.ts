@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDb, formatDbAbove, formatHz, formatHzShort, formatMs, formatNoteReading, formatRange } from '../../src/tabs/Analyzer/format';
+import { formatDb, formatDbAbove, formatHz, formatHzShort, formatLevelA, formatMs, formatNoteReading, formatRange } from '../../src/tabs/Analyzer/format';
 
 describe('Analyzer readout formatting', () => {
   it('formats the dominant frequency with 0.1 Hz resolution', () => {
@@ -43,5 +43,12 @@ describe('Analyzer readout formatting', () => {
     expect(formatRange(1)).toBe('1');
     expect(formatRange(0.5)).toBe('0.5');
     expect(formatRange(0.02)).toBe('0.02');
+  });
+
+  it('formats the A-weighted level as dBFS(A) until an offset is set, then as dB(A)', () => {
+    expect(formatLevelA(-38.44, 0, -100)).toBe('−38.4 dBFS(A)');
+    expect(formatLevelA(-38.44, 100, -100)).toBe('61.6 dB(A)');
+    expect(formatLevelA(-100, 0, -100)).toBe('< −100 dBFS(A)');
+    expect(formatLevelA(-100, 100, -100)).toBe('< 0 dB(A)');
   });
 });
