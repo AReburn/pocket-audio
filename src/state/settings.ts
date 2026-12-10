@@ -14,10 +14,36 @@ import { signal, useComputed, type ReadonlySignal, type Signal } from '@preact/s
 import { useMemo } from 'preact/hooks';
 import { MAX_BPM, MIN_BPM } from '../dsp/tempo';
 
+/** A saved Metronome setup (#16): tempo, meter, muted beats and trainer settings under a name. */
+export interface MetronomePreset {
+  id: string;
+  name: string;
+  bpm: number;
+  beatsPerBar: number;
+  subdivisions: number;
+  mutedBeats: number[];
+  gap: { enabled: boolean; play: number; mute: number };
+  speed: { enabled: boolean; step: number; bars: number; target: number };
+}
+
 export interface Settings {
   /** Concert pitch reference shared by Tuner, Tone and Analyzer, in Hz. */
   a4: number;
-  metronome: { bpm: number; beatsPerBar: number; subdivisions: number; accent: boolean; volume: number };
+  metronome: {
+    bpm: number;
+    beatsPerBar: number;
+    subdivisions: number;
+    accent: boolean;
+    volume: number;
+    /** Silent beats (0-based indices within the bar), tapped on the beat dots (#15). */
+    mutedBeats: number[];
+    /** Gap trainer: play `play` bars, then mute `mute` bars, repeating. */
+    gap: { enabled: boolean; play: number; mute: number };
+    /** Speed trainer: add `step` BPM every `bars` bars, up to `target`. */
+    speed: { enabled: boolean; step: number; bars: number; target: number };
+    /** Saved setups, in the order they were first saved (#16). */
+    presets: MetronomePreset[];
+  };
   tuner: { preset: string };
   tone: {
     waveform: OscillatorType;
@@ -42,7 +68,17 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   a4: 440,
-  metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true, volume: 0.8 },
+  metronome: {
+    bpm: 100,
+    beatsPerBar: 4,
+    subdivisions: 1,
+    accent: true,
+    volume: 0.8,
+    mutedBeats: [],
+    gap: { enabled: false, play: 2, mute: 1 },
+    speed: { enabled: false, step: 5, bars: 4, target: 160 },
+    presets: [],
+  },
   tuner: { preset: 'chromatic' },
   tone: {
     waveform: 'sine',
@@ -93,6 +129,45 @@ export type SettingValue<P extends SettingPath> = ValueAt<Settings, P>;
 const inRange = (min: number, max: number) => (v: unknown) => typeof v === 'number' && v >= min && v <= max;
 const intInRange = (min: number, max: number) => (v: unknown) => Number.isInteger(v) && inRange(min, max)(v);
 
+/** A list of distinct beat indices, each 0–15. */
+const isMutedBeats = (v: unknown) =>
+  Array.isArray(v) && v.length <= 16 && v.every((n, i) => intInRange(0, 15)(n) && v.indexOf(n) === i);
+
+/** Most presets kept, and the longest name. */
+export const MAX_PRESETS = 30;
+export const MAX_PRESET_NAME = 40;
+
+/** A list of well-formed, uniquely identified presets (#16). One bad entry rejects the list. */
+const isPresets = (v: unknown): boolean => {
+  if (!Array.isArray(v) || v.length > MAX_PRESETS) return false;
+  const ids = new Set<unknown>();
+  return v.every((p) => {
+    if (!isPlainObject(p) || ids.has(p.id)) return false;
+    ids.add(p.id);
+    const { gap, speed } = p;
+    return (
+      typeof p.id === 'string' &&
+      p.id.length > 0 &&
+      typeof p.name === 'string' &&
+      p.name.trim().length > 0 &&
+      p.name.length <= MAX_PRESET_NAME &&
+      inRange(MIN_BPM, MAX_BPM)(p.bpm) &&
+      intInRange(1, 16)(p.beatsPerBar) &&
+      intInRange(1, 8)(p.subdivisions) &&
+      isMutedBeats(p.mutedBeats) &&
+      isPlainObject(gap) &&
+      typeof gap.enabled === 'boolean' &&
+      intInRange(1, 16)(gap.play) &&
+      intInRange(1, 16)(gap.mute) &&
+      isPlainObject(speed) &&
+      typeof speed.enabled === 'boolean' &&
+      intInRange(1, 50)(speed.step) &&
+      intInRange(1, 64)(speed.bars) &&
+      intInRange(MIN_BPM, MAX_BPM)(speed.target)
+    );
+  });
+};
+
 /**
  * Extra checks beyond "same type as the default". A stored value failing its
  * validator is replaced by the default.
@@ -103,6 +178,13 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'metronome.beatsPerBar': intInRange(1, 16),
   'metronome.subdivisions': intInRange(1, 8),
   'metronome.volume': inRange(0, 1),
+  'metronome.mutedBeats': isMutedBeats,
+  'metronome.gap.play': intInRange(1, 16),
+  'metronome.gap.mute': intInRange(1, 16),
+  'metronome.speed.step': intInRange(1, 50),
+  'metronome.speed.bars': intInRange(1, 64),
+  'metronome.speed.target': intInRange(MIN_BPM, MAX_BPM),
+  'metronome.presets': isPresets,
   'tone.waveform': (v) => v === 'sine' || v === 'square' || v === 'triangle' || v === 'sawtooth',
   'tone.frequency': inRange(20, 20_000),
   'tone.gain': inRange(0, 1),
