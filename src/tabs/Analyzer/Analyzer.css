@@ -2,7 +2,7 @@
 
 .screen.analyzer { max-width: 720px; gap: var(--space-2); }
 
-.an-start { min-width: 96px; }
+.an-start { min-width: 84px; }
 
 .an-graph {
   display: block;
@@ -146,6 +146,7 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
+.an-tone-link { display: flex; align-items: center; justify-content: space-between; }
 .an-more-title { margin: 0; font-size: var(--text-md); font-weight: 600; }
 .an-more-body .an-caption { margin: 0; font-size: var(--text-xs); line-height: 1.4; }
 .an-more-body .an-caption:empty { display: none; }
@@ -168,3 +169,8 @@
   user-select: text; /* body disables selection, which breaks editing in iOS Safari */
   -webkit-user-select: text;
 }
+
+/* Cursor readout with Save beside it (Save works on a frozen frame). */
+.an-under { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.an-under .an-cursor { flex: 1; min-width: 0; margin: 0 2px; }
+.an-under .an-save { flex: none; min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-sm); }

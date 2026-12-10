@@ -247,7 +247,9 @@ test('leaving the tab while playing silences it', async ({ page }) => {
   await expect.poll(async () => (await level(page)).rms).toBeLessThan(1e-4);
 
   // Coming back starts stopped.
-  await page.getByRole('tab', { name: 'Tone' }).click();
+  await page.getByRole('tab', { name: 'Analyzer' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Tone generator' }).click();
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
   expect(errors).toEqual([]);
 });

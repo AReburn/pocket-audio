@@ -36,7 +36,7 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 
 - [ ] ★ App installs from Share → Add to Home Screen and launches full-screen with the correct icon and name
 - [ ] Layout respects the notch/Dynamic Island and the home indicator; nothing hides under the tab bar
-- [ ] Works offline (airplane mode) after the first launch: all four tabs, the metronome Worker and the pitch worklet load from the precache
+- [ ] Works offline (airplane mode) after the first launch: all three tabs and the tone generator, the metronome Worker and the pitch worklet load from the precache
 - [ ] An update deploys without a stale shell (reopen after a release shows the new version)
 
 ### Audio session and microphone
@@ -74,7 +74,7 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 
 ### Tuner
 
-- [ ] Reads a reference tone (Tone tab on another phone, or a tuning fork) within ±1 cent
+- [ ] Reads a reference tone (tone generator on another phone, or a tuning fork) within ±1 cent
 - [ ] The AudioWorklet loads in Safari and in the installed app (no "compatibility mode" notice), also offline
 - [ ] Nothing is audible from the speaker while tuning and there is no feedback (muted connection to the tab bus)
 - [ ] Gate (clarity 0.8, RMS −54 dBFS): a quiet room gives no readings, a decaying banjo string holds instead of jittering, the needle is responsive while turning a peg
@@ -101,7 +101,7 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 
 ### Accessibility
 
-- [ ] VoiceOver: every control on all four tabs is announced with a name, role and value (e.g. "Tempo, 100 BPM, adjustable"; "C♯" reads as "C sharp"); Start/Stop and tab switches are announced
+- [ ] VoiceOver: every control on all three tabs and the tone generator is announced with a name, role and value (e.g. "Tempo, 100 BPM, adjustable"; "C♯" reads as "C sharp"); Start/Stop and tab switches are announced
 - [ ] VoiceOver announces "Stopped because audio was interrupted" / "Paused…" when they appear, and the Tuner's note changes politely
 - [ ] Dynamic Type: at Settings → Accessibility → Larger Text, one and two steps up (about 112–130%), text grows, nothing overlaps or is cut off, and tabs scroll instead of breaking; check the largest standard size too
 - [ ] Reduce Motion on: beat dots light without the pulse, the needle and level meter jump without easing, and nothing else animates

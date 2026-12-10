@@ -34,6 +34,7 @@ import { listenStatus, pausedMessage } from '../../audio/interruptions';
 import { useMic } from '../../audio/mic';
 import { levelAtFrequency, logFrequency, logPosition } from '../../dsp/fft';
 import { useSetting } from '../../state/settings';
+import { navigate } from '../index';
 import { AudioPrompt, MicNotice, Segmented, StatusNote, Stepper, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
 import { TIME_STEPS_MS, RANGE_STEPS } from '../../dsp/scope';
@@ -365,16 +366,7 @@ export function Analyzer() {
   };
 
   return (
-    <section class="screen analyzer" aria-labelledby="analyzer-title">
-      <header class="screen-head">
-        <h1 class="screen-title" id="analyzer-title">
-          Analyzer
-        </h1>
-        <button type="button" class={`primary-button compact an-start${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
-          {run === 'off' ? 'Start' : run === 'starting' ? 'Starting…' : 'Stop'}
-        </button>
-      </header>
-
+    <section class="screen analyzer">
       <AudioPrompt />
       <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : saveNote} />
       {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
@@ -396,12 +388,12 @@ export function Analyzer() {
       </div>
 
       <div class="an-viewbar">
+        <button type="button" class={`primary-button compact an-start${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
+          {run === 'off' ? 'Start' : run === 'starting' ? 'Starting…' : 'Stop'}
+        </button>
         <Segmented class="an-view" label="View" hideLabel options={VIEWS} value={view} onChange={setView} />
         <button type="button" class="toggle-button an-freeze" aria-pressed={frozen} disabled={!live && !frozen} onClick={toggleFreeze}>
           Freeze
-        </button>
-        <button type="button" class="button an-save" aria-label="Save image" disabled={!frozen} onClick={save}>
-          Save
         </button>
       </div>
 
@@ -418,9 +410,14 @@ export function Analyzer() {
           onPointerCancel={() => (drag.current = null)}
           onKeyDown={onKeyDown}
         />
-        <p class="an-cursor" data-testid="cursor-readout">
-          {cursorText}
-        </p>
+        <div class="an-under">
+          <p class="an-cursor" data-testid="cursor-readout">
+            {cursorText}
+          </p>
+          <button type="button" class="button an-save" aria-label="Save image" disabled={!frozen} onClick={save}>
+            Save
+          </button>
+        </div>
       </div>
 
       <div class="an-level">
@@ -471,6 +468,9 @@ export function Analyzer() {
         </button>
         {moreOpen && (
           <div id="an-more-body" class="an-more-body">
+            <button type="button" class="button an-tone-link" onClick={() => navigate('tone')}>
+              Tone generator <span aria-hidden="true">›</span>
+            </button>
             {view === 'spectrum' && (
               <div class="an-controls">
                 <Segmented

@@ -80,22 +80,24 @@ export function Tuner() {
   const status = STATUS[run];
 
   return (
-    <section class="screen tuner" aria-labelledby="tuner-title">
-      <header class="screen-head">
-        <h1 class="screen-title" id="tuner-title">
-          Tuner
-        </h1>
-        <button
-          type="button"
-          class="tuner-ref"
-          aria-expanded={a4Open}
-          aria-controls="tuner-a4-panel"
-          aria-label={`A4 reference ${a4} Hz`}
-          onClick={() => setA4Open((o) => !o)}
-        >
-          A4 {a4} Hz <span class="tuner-ref-chevron" aria-hidden="true">{a4Open ? '▴' : '▾'}</span>
-        </button>
-      </header>
+    <section class="screen tuner">
+      {listening && <AudioPrompt label="Tap to resume the tuner" />}
+      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
+      {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
+      {failed && (
+        <div class="notice" role="alert">
+          <p class="notice-title">The tuner couldn’t start.</p>
+          <p class="notice-help">Try again. If it keeps failing, close and reopen the app.</p>
+        </div>
+      )}
+      {mode === 'analyser' && (
+        <p class="tuner-compat">
+          The tuner is running in compatibility mode because this browser couldn’t start its audio worklet. It
+          still works, but may stutter; updating Safari or iOS usually fixes it.
+        </p>
+      )}
+
+      <Display reading={reading} status={status} />
 
       {a4Open && (
         <div class="inline-field tuner-a4" id="tuner-a4-panel">
@@ -125,28 +127,22 @@ export function Tuner() {
         </div>
       )}
 
-      {listening && <AudioPrompt label="Tap to resume the tuner" />}
-      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
-      {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
-      {failed && (
-        <div class="notice" role="alert">
-          <p class="notice-title">The tuner couldn’t start.</p>
-          <p class="notice-help">Try again. If it keeps failing, close and reopen the app.</p>
-        </div>
-      )}
-      {mode === 'analyser' && (
-        <p class="tuner-compat">
-          The tuner is running in compatibility mode because this browser couldn’t start its audio worklet. It
-          still works, but may stutter; updating Safari or iOS usually fixes it.
-        </p>
-      )}
-
-      <Display reading={reading} status={status} />
-
-      {/* The label says what a tap does (Start/Stop), so no aria-pressed on top of it. */}
-      <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
-        {run !== 'off' ? 'Stop' : 'Start tuner'}
-      </button>
+      <div class="tuner-actions">
+        {/* The label says what a tap does (Start/Stop), so no aria-pressed on top of it. */}
+        <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
+          {run !== 'off' ? 'Stop' : 'Start tuner'}
+        </button>
+        <button
+          type="button"
+          class="tuner-ref"
+          aria-expanded={a4Open}
+          aria-controls="tuner-a4-panel"
+          aria-label={`A4 reference ${a4} Hz`}
+          onClick={() => setA4Open((o) => !o)}
+        >
+          A4 {a4} Hz <span class="tuner-ref-chevron" aria-hidden="true">{a4Open ? '▾' : '▴'}</span>
+        </button>
+      </div>
     </section>
   );
 }

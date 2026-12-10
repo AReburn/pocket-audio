@@ -1,13 +1,13 @@
 # Pocket Audio
 
-A lightweight installable web app (PWA) that replaces four separate music apps with one tabbed tool:
+A lightweight installable web app (PWA) that replaces four separate music apps with one tool in three tabs:
 
 | Tab | Replaces | Does |
 |---|---|---|
-| **Metronome** | Pulse | Sample-accurate click, tap tempo, time signatures, accents |
+| **Metronome** | Pulse | Sample-accurate click, tap tempo, time signatures, accents, subdivisions, trainers, presets |
 | **Tuner** | PanoTuner | Chromatic needle, A4 calibration |
-| **Tone** | Sonic | Waveform and drone generator by frequency or note |
-| **Analyzer** | SonicTools | Log-frequency spectrum, peak hold, dominant note, level meter |
+| **Analyzer** | SonicTools | Log-frequency spectrum, scope, peak hold, dominant note, level meter, dB(A) estimate |
+| ↳ **Tone generator** (Analyzer → More) | Sonic | Tone by frequency or note, drone, sweep, noise |
 
 Built with Vite, TypeScript and Preact. No backend; works offline once installed.
 
