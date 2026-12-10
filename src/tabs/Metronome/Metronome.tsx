@@ -33,6 +33,14 @@ export const TIME_SIGNATURES = [
   { value: 7, label: '7/8' },
 ] as const;
 
+/** Subdivisions per beat (#14): the visible label is the count, the spoken one says what it plays. */
+export const SUBDIVISIONS = [
+  { value: 1, label: '1', ariaLabel: '1 per beat' },
+  { value: 2, label: '2', ariaLabel: '2 per beat, eighths' },
+  { value: 3, label: '3', ariaLabel: '3 per beat, triplets' },
+  { value: 4, label: '4', ariaLabel: '4 per beat, sixteenths' },
+] as const;
+
 /** Most scheduled-but-not-yet-shown ticks kept (e.g. while rAF is paused in the background). */
 const MAX_QUEUE = 256;
 
@@ -46,7 +54,7 @@ export function Metronome() {
   const scope = useTabScope();
   const [bpm, setBpm] = useSetting('metronome.bpm');
   const [beatsPerBar, setBeatsPerBar] = useSetting('metronome.beatsPerBar');
-  const [subdivisions] = useSetting('metronome.subdivisions');
+  const [subdivisions, setSubdivisions] = useSetting('metronome.subdivisions');
   const [accent, setAccent] = useSetting('metronome.accent');
   const [volume, setVolume] = useSetting('metronome.volume');
   const [playing, setPlaying] = useState(false);
@@ -194,7 +202,14 @@ export function Metronome() {
         </button>
       </div>
 
-      <Segmented label="Time signature" options={TIME_SIGNATURES} value={beatsPerBar} onChange={setBeatsPerBar} />
+      <Segmented label="Time signature" hideLabel options={TIME_SIGNATURES} value={beatsPerBar} onChange={setBeatsPerBar} />
+
+      <div class="inline-field subdivisions">
+        <span class="control-label" aria-hidden="true">
+          Subdivisions
+        </span>
+        <Segmented label="Subdivisions" hideLabel options={SUBDIVISIONS} value={subdivisions} onChange={setSubdivisions} />
+      </div>
 
       <div class="inline-field">
         <span class="control-label" id="metronome-accent-label">
@@ -210,14 +225,24 @@ export function Metronome() {
         />
       </div>
 
-      <Slider
-        label="Volume"
-        value={Math.round(volume * 100)}
-        min={0}
-        max={100}
-        format={(v) => `${v}%`}
-        onChange={(v) => setVolume(v / 100)}
-      />
+      <div class="volume">
+        <span class="control-label" aria-hidden="true">
+          Volume
+        </span>
+        <Slider
+          label="Volume"
+          hideLabel
+          hideValue
+          value={Math.round(volume * 100)}
+          min={0}
+          max={100}
+          format={(v) => `${v}%`}
+          onChange={(v) => setVolume(v / 100)}
+        />
+        <span class="control-value" aria-hidden="true">
+          {Math.round(volume * 100)}%
+        </span>
+      </div>
     </section>
   );
 }
