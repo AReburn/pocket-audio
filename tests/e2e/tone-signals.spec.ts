@@ -185,9 +185,10 @@ test('noise: white is flat and pink falls off, both at a safe level', async ({ p
   const [whiteLow, whiteHigh] = await bandsDb(page, [[200, 400], [2000, 4000]]);
   expect(Math.abs(whiteLow! - whiteHigh!)).toBeLessThan(2.5);
 
-  // Both colours have about the same overall loudness, and 100% volume stays capped.
+  // White has the buffer's RMS (pink is normalised to match), and 100% volume stays capped.
   const rms = (await level(page)).rms;
-  expect(rms).toBeGreaterThan(0.03);
+  expect(rms).toBeGreaterThan(0.025); // 50% volume is gain 0.1, noise RMS 0.3
+  expect(rms).toBeLessThan(0.035);
   await page.getByRole('slider', { name: 'Volume' }).press('End');
   await expect.poll(async () => (await level(page)).rms).toBeGreaterThan(0.1);
   expect((await level(page)).peak).toBeLessThan(0.5);
