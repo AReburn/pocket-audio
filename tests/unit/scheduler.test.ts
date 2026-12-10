@@ -79,7 +79,7 @@ describe('advance (pure)', () => {
     const { beats } = advance(c, 1.2, 1.3); // starved from 0.1 to 1.2
     expect(beats).toEqual([]);
     const next = advance(advance(c, 1.2, 1.3).cursor, 1.3, 1.6).beats;
-    expect(next).toEqual([{ time: 1.5, index: 3, sub: 0, bar: 0 }]);
+    expect(next).toEqual([{ time: 1.5, index: 3, sub: 0, bar: 0, bpm: 120, muted: false }]);
   });
 });
 
@@ -191,7 +191,7 @@ describe('createScheduler', () => {
     const h = harness();
     h.clock.currentTime = 10;
     h.scheduler.start();
-    expect(h.beats).toEqual([{ time: 10.05, index: 0, sub: 0, bar: 0 }]);
+    expect(h.beats).toEqual([{ time: 10.05, index: 0, sub: 0, bar: 0, bpm: 120, muted: false }]);
     expect(h.scheduler.running).toBe(true);
     h.scheduler.start(); // idempotent
     expect(h.beats).toHaveLength(1);
@@ -244,7 +244,7 @@ describe('createScheduler', () => {
 
 describe('popDue', () => {
   it('removes and returns the beats that are due, oldest first', () => {
-    const q: Beat[] = [0.1, 0.2, 0.3].map((time, index) => ({ time, index, sub: 0, bar: 0 }));
+    const q: Beat[] = [0.1, 0.2, 0.3].map((time, index) => ({ time, index, sub: 0, bar: 0, bpm: 120, muted: false }));
     expect(popDue(q, 0.05)).toEqual([]);
     expect(popDue(q, 0.25).map((b) => b.time)).toEqual([0.1, 0.2]);
     expect(q.map((b) => b.time)).toEqual([0.3]);

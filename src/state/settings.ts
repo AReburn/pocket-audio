@@ -17,7 +17,19 @@ import { MAX_BPM, MIN_BPM } from '../dsp/tempo';
 export interface Settings {
   /** Concert pitch reference shared by Tuner, Tone and Analyzer, in Hz. */
   a4: number;
-  metronome: { bpm: number; beatsPerBar: number; subdivisions: number; accent: boolean; volume: number };
+  metronome: {
+    bpm: number;
+    beatsPerBar: number;
+    subdivisions: number;
+    accent: boolean;
+    volume: number;
+    /** Silent beats (0-based indices within the bar), tapped on the beat dots (#15). */
+    mutedBeats: number[];
+    /** Gap trainer: play `play` bars, then mute `mute` bars, repeating. */
+    gap: { enabled: boolean; play: number; mute: number };
+    /** Speed trainer: add `step` BPM every `bars` bars, up to `target`. */
+    speed: { enabled: boolean; step: number; bars: number; target: number };
+  };
   tuner: { preset: string };
   tone: {
     waveform: OscillatorType;
@@ -42,7 +54,16 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   a4: 440,
-  metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true, volume: 0.8 },
+  metronome: {
+    bpm: 100,
+    beatsPerBar: 4,
+    subdivisions: 1,
+    accent: true,
+    volume: 0.8,
+    mutedBeats: [],
+    gap: { enabled: false, play: 2, mute: 1 },
+    speed: { enabled: false, step: 5, bars: 4, target: 160 },
+  },
   tuner: { preset: 'chromatic' },
   tone: {
     waveform: 'sine',
@@ -93,6 +114,10 @@ export type SettingValue<P extends SettingPath> = ValueAt<Settings, P>;
 const inRange = (min: number, max: number) => (v: unknown) => typeof v === 'number' && v >= min && v <= max;
 const intInRange = (min: number, max: number) => (v: unknown) => Number.isInteger(v) && inRange(min, max)(v);
 
+/** A list of distinct beat indices, each 0–15. */
+const isMutedBeats = (v: unknown) =>
+  Array.isArray(v) && v.length <= 16 && v.every((n, i) => intInRange(0, 15)(n) && v.indexOf(n) === i);
+
 /**
  * Extra checks beyond "same type as the default". A stored value failing its
  * validator is replaced by the default.
@@ -103,6 +128,12 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'metronome.beatsPerBar': intInRange(1, 16),
   'metronome.subdivisions': intInRange(1, 8),
   'metronome.volume': inRange(0, 1),
+  'metronome.mutedBeats': isMutedBeats,
+  'metronome.gap.play': intInRange(1, 16),
+  'metronome.gap.mute': intInRange(1, 16),
+  'metronome.speed.step': intInRange(1, 50),
+  'metronome.speed.bars': intInRange(1, 64),
+  'metronome.speed.target': intInRange(MIN_BPM, MAX_BPM),
   'tone.waveform': (v) => v === 'sine' || v === 'square' || v === 'triangle' || v === 'sawtooth',
   'tone.frequency': inRange(20, 20_000),
   'tone.gain': inRange(0, 1),

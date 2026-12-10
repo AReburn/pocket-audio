@@ -4,13 +4,29 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
   height: 44px;
 }
 
-.beat-dot {
-  flex: 0 1 36px;
+/* The tap target (44 px) around each dot: tap to mute or unmute that beat (#15). */
+.beat-hit {
+  flex: 0 1 46px;
+  display: grid;
+  place-items: center;
   min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.beat-dot {
+  display: block;
+  width: 36px;
+  max-width: 100%;
   aspect-ratio: 1;
   border-radius: 50%;
   /* The off dots must stay visible (3:1 graphics contrast): they show how many beats a bar has. */
@@ -19,6 +35,11 @@
 }
 
 .beat-dot.accent { border-color: var(--accent); }
+
+/* Muted beats: a dashed, empty ring, so the state doesn't rely on colour alone. */
+.beat-dot.muted { border-style: dashed; border-color: var(--border-strong); background: none; opacity: 0.8; }
+/* A silent beat (muted or in a silent bar) still lights, as a bright outline, so you can keep counting. */
+.beat-dot.on.silent { border-color: var(--text); background: none; }
 .beat-dot.on { border-color: var(--text); background: var(--text); animation: beat-flash 160ms ease-out; }
 .beat-dot.on.accent { border-color: var(--accent); background: var(--accent); }
 
@@ -84,3 +105,60 @@
 /* Keep the main screen on one iPhone 14 screen (#14, #15): a little tighter than the shared default. */
 .metronome { gap: 10px; }
 .metronome .transport button { min-height: 64px; }
+
+/* More (#15, #16): a disclosure beside the accent switch holds the trainers and presets. */
+.option-row { flex-wrap: nowrap; }
+.accent-group { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.accent-group .control-label { margin: 0; color: var(--text); font-size: var(--text-sm); }
+
+.more-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.more-state { color: var(--accent); font-size: var(--text-xs); }
+
+.more-chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 150ms;
+}
+
+.more-button[aria-expanded='true'] .more-chevron { transform: translateY(2px) rotate(225deg); }
+
+.more { display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-3); }
+
+.trainers { display: flex; flex-direction: column; gap: var(--space-4); }
+
+.trainer {
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.trainer .inline-field .control-label { font-size: var(--text-md); font-weight: 600; }
+
+.trainer-steppers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-2);
+}
+
+.trainer-hint { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-xs); line-height: 1.4; }

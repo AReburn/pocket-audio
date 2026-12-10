@@ -14,10 +14,14 @@
  * hold all the timing logic and are unit tested with a fake clock;
  * `createScheduler` only wires them to a clock and a timer.
  *
- * Extension points: subdivisions (#14) are already scheduled; muted beats and
- * trainers (#15) can decide per `Beat` (index, sub, bar) in `onBeat` whether to
- * sound it, and a speed trainer can call `update({ bpm })` on a bar boundary.
+ * Practice features (#15, see `scheduler-practice.ts`): every tick carries a
+ * `muted` flag (muted beat or silent gap-trainer bar), and the speed trainer
+ * raises the tempo exactly on a bar boundary inside `advance`, so each tick
+ * also carries the `bpm` it was scheduled at.
  */
+import { isTickMuted, NO_PRACTICE, steppedTempo, type Practice } from './scheduler-practice';
+export type { GapTrainer, Practice, SpeedTrainer } from './scheduler-practice';
+
 export interface Beat {
   /** AudioContext time (seconds) at which the beat sounds. */
   time: number;
@@ -27,6 +31,10 @@ export interface Beat {
   sub: number;
   /** Bars since start, 0-based. */
   bar: number;
+  /** Tempo this tick was scheduled at. Differs from the set tempo while the speed trainer ramps. */
+  bpm: number;
+  /** Silent (muted beat or gap-trainer bar): don't sound it, but it still counts. */
+  muted: boolean;
 }
 
 export interface Meter {
@@ -35,7 +43,7 @@ export interface Meter {
   subdivisions: number;
 }
 
-export interface SchedulerOptions extends Meter {
+export interface SchedulerOptions extends Meter, Partial<Practice> {
   /** How often the timer wakes up, in ms (default 25). */
   lookaheadMs?: number;
   /** How far ahead of `currentTime` ticks are handed out, in seconds (default 0.1). */
@@ -49,7 +57,10 @@ export interface SchedulerOptions extends Meter {
 export interface Scheduler {
   start(): void;
   stop(): void;
-  /** Change tempo or meter while running. Takes effect from the next tick (subdivisions: next beat). */
+  /**
+   * Change tempo, meter or practice settings while running. Takes effect from the next tick
+   * (subdivisions: next beat). Setting a different `bpm` restarts the speed trainer's bar count.
+   */
   update(opts: Partial<Omit<SchedulerOptions, 'onBeat'>>): void;
   readonly running: boolean;
 }
@@ -62,7 +73,7 @@ export const DEFAULT_START_DELAY_SEC = 0.05;
 // Pure timing model
 
 /** Position and grid of the next tick that has not been handed out yet. */
-export interface Cursor extends Meter {
+export interface Cursor extends Meter, Practice {
   /** Time of tick `n = 0` of the current grid segment. Re-set on every tempo change. */
   anchor: number;
   /** Ticks since `anchor` of the next tick. */
@@ -75,6 +86,8 @@ export interface Cursor extends Meter {
   last: number | null;
   /** Subdivision change waiting for the next beat boundary. */
   pendingSubdivisions: number | null;
+  /** Bars played since the tempo was last set or stepped (speed trainer). */
+  speedBars: number;
 }
 
 /** Seconds between ticks. */
@@ -88,8 +101,50 @@ export function nextTickTime(c: Cursor): number {
 }
 
 /** A cursor whose first tick (beat 0 of bar 0) sounds at `time`. */
-export function createCursor(time: number, meter: Meter): Cursor {
-  return { ...meter, anchor: time, n: 0, index: 0, sub: 0, bar: 0, last: null, pendingSubdivisions: null };
+export function createCursor(time: number, meter: Meter & Partial<Practice>): Cursor {
+  const { bpm, beatsPerBar, subdivisions } = meter;
+  return {
+    bpm,
+    beatsPerBar,
+    subdivisions,
+    ...NO_PRACTICE,
+    ...definedPractice(meter),
+    anchor: time,
+    n: 0,
+    index: 0,
+    sub: 0,
+    bar: 0,
+    last: null,
+    pendingSubdivisions: null,
+    speedBars: 0,
+  };
+}
+
+/** Only the practice fields that are present (an explicit `undefined` must not override a default). */
+function definedPractice(p: Partial<Practice>): Partial<Practice> {
+  const out: Partial<Practice> = {};
+  if (p.muted !== undefined) out.muted = p.muted;
+  if (p.gap !== undefined) out.gap = p.gap;
+  if (p.speed !== undefined) out.speed = p.speed;
+  return out;
+}
+
+/**
+ * A bar has just been completed (the cursor is on beat 0 of the next one):
+ * count it for the speed trainer and, every `bars` bars, step the tempo from
+ * the next tick on. The grid is re-anchored there, so the step is exact.
+ */
+function completeBar(c: Cursor): void {
+  c.bar++;
+  const speed = c.speed;
+  if (!speed || !(speed.bars > 0)) return;
+  if (++c.speedBars < speed.bars) return;
+  c.speedBars = 0;
+  const bpm = steppedTempo(c.bpm, speed);
+  if (bpm === c.bpm) return;
+  c.anchor = nextTickTime(c);
+  c.n = 0;
+  c.bpm = bpm;
 }
 
 /** Start a new grid segment at the next tick with a new subdivision count. */
@@ -107,10 +162,11 @@ function applySubdivisions(c: Cursor, subdivisions: number): void {
  * - beatsPerBar: immediate; if the bar is now shorter, the next beat starts a new bar.
  * - subdivisions: from the next beat, so the current beat finishes evenly.
  */
-export function retime(c: Cursor, change: Partial<Meter>, now: number): Cursor {
-  const next: Cursor = { ...c };
+export function retime(c: Cursor, change: Partial<Meter & Practice>, now: number): Cursor {
+  const next: Cursor = { ...c, ...definedPractice(change) };
   if (change.bpm !== undefined && change.bpm !== c.bpm) {
     next.bpm = change.bpm;
+    next.speedBars = 0; // a manual tempo restarts the speed trainer's count
     if (c.last !== null) {
       next.anchor = Math.max(c.last + tickLength(next), now);
       next.n = 0;
@@ -121,7 +177,7 @@ export function retime(c: Cursor, change: Partial<Meter>, now: number): Cursor {
     next.beatsPerBar = change.beatsPerBar;
     if (next.sub === 0 && next.index >= next.beatsPerBar) {
       next.index = 0;
-      next.bar++;
+      completeBar(next);
     }
   }
   if (change.subdivisions !== undefined) {
@@ -144,14 +200,23 @@ export function advance(c: Cursor, from: number, until: number): { beats: Beat[]
     if (cur.sub === 0 && cur.pendingSubdivisions !== null) applySubdivisions(cur, cur.pendingSubdivisions);
     const time = nextTickTime(cur);
     if (time >= until) break;
-    if (time >= from) beats.push({ time, index: cur.index, sub: cur.sub, bar: cur.bar });
+    if (time >= from) {
+      beats.push({
+        time,
+        index: cur.index,
+        sub: cur.sub,
+        bar: cur.bar,
+        bpm: cur.bpm,
+        muted: isTickMuted(cur.index, cur.bar, cur),
+      });
+    }
     cur.last = time;
     cur.n++;
     if (++cur.sub >= cur.subdivisions) {
       cur.sub = 0;
       if (++cur.index >= cur.beatsPerBar) {
         cur.index = 0;
-        cur.bar++;
+        completeBar(cur);
       }
     }
   }
@@ -234,7 +299,12 @@ export function createScheduler(
   timer: TimerFactory = defaultTimer,
 ): Scheduler {
   const { onBeat } = opts;
-  let meter: Meter = { bpm: opts.bpm, beatsPerBar: opts.beatsPerBar, subdivisions: opts.subdivisions };
+  let meter: Meter & Partial<Practice> = {
+    bpm: opts.bpm,
+    beatsPerBar: opts.beatsPerBar,
+    subdivisions: opts.subdivisions,
+    ...definedPractice(opts),
+  };
   let lookaheadMs = opts.lookaheadMs ?? DEFAULT_LOOKAHEAD_MS;
   let ahead = opts.scheduleAheadSec ?? DEFAULT_SCHEDULE_AHEAD_SEC;
   const startDelay = opts.startDelaySec ?? DEFAULT_START_DELAY_SEC;
@@ -271,10 +341,12 @@ export function createScheduler(
     },
     update(change) {
       const { lookaheadMs: lm, scheduleAheadSec: sa, ...rest } = change;
-      const m: Partial<Meter> = {};
-      if (rest.bpm !== undefined) m.bpm = rest.bpm;
-      if (rest.beatsPerBar !== undefined) m.beatsPerBar = rest.beatsPerBar;
-      if (rest.subdivisions !== undefined) m.subdivisions = rest.subdivisions;
+      const m: Partial<Meter & Practice> = {
+        ...(rest.bpm !== undefined && { bpm: rest.bpm }),
+        ...(rest.beatsPerBar !== undefined && { beatsPerBar: rest.beatsPerBar }),
+        ...(rest.subdivisions !== undefined && { subdivisions: rest.subdivisions }),
+        ...definedPractice(rest),
+      };
       meter = { ...meter, ...m };
       if (sa !== undefined) ahead = sa;
       if (cursor) {
