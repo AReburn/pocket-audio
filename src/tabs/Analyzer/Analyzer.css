@@ -1,31 +1,15 @@
-/* Analyzer tab (M6). Uses the palette variables from styles.css. */
+/* Analyzer tab (M6). Layout and tokens come from src/styles.css; scoped under .an-*. */
 
-.analyzer {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 720px;
-  margin: 0 auto;
-}
+.screen.analyzer { max-width: 720px; }
 
-.an-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.an-header h1 { margin: 0; font-size: 22px; }
-
-.an-start { min-width: 96px; font-size: 17px; }
-.an-start[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.an-start { min-width: 96px; }
 
 .an-graph {
   display: block;
   width: 100%;
   height: clamp(200px, 36vh, 420px);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   touch-action: pan-y;
 }
@@ -33,41 +17,43 @@
 .an-controls {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
-.an-controls > :first-child { flex: 1; }
+.an-controls > :first-child { flex: 1; min-width: 0; }
 
-.an-toggle { min-height: 46px; color: var(--muted); }
-.an-toggle[aria-pressed='true'] { border-color: var(--warn); color: var(--warn); }
+.an-toggle { min-height: 46px; }
+/* Amber, like the peak-hold trace it switches. */
+.analyzer .an-toggle[aria-pressed='true'] { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
 
-.an-label { color: var(--muted); font-size: 13px; }
+.an-label { color: var(--muted); font-size: var(--text-xs); }
 
 /* Dominant frequency and note */
 .an-readout {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  column-gap: var(--space-3);
   min-height: 62px;
 }
 
 .an-hz {
-  font-size: 34px;
+  font-size: calc(34rem / 17);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
   white-space: nowrap;
 }
 
-.an-note { text-align: right; }
-.an-note-name { font-size: 26px; font-weight: 600; }
+.an-note { margin-left: auto; text-align: right; }
+.an-note-name { font-size: calc(26rem / 17); font-weight: 600; }
 .an-cents {
   display: inline-block;
   min-width: 4.5ch;
   margin-left: 6px;
   color: var(--muted);
-  font-size: 17px;
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
 }
 
@@ -75,20 +61,21 @@
   min-height: 1.4em;
   margin: 6px 2px 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
 /* Level meter: a fixed gradient (−60…0 dBFS), revealed by a cover that shrinks from the right. */
 .an-level-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 8px;
+  column-gap: var(--space-2);
   margin-bottom: 6px;
 }
 
-.an-level-values { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.an-level-values { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .an-level-values b { color: var(--text); font-weight: 500; }
 
 .an-meter {
@@ -104,7 +91,7 @@
   position: absolute;
   inset: 0;
   transform-origin: right;
-  background: var(--border);
+  background: var(--raised);
   transition: transform 100ms linear;
 }
 
@@ -124,13 +111,13 @@
   background: var(--text);
 }
 
-.an-caption { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+.an-caption { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-2xs); }
 
 .an-meter-scale {
   display: flex;
   justify-content: space-between;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
 }

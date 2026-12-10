@@ -1,7 +1,9 @@
 /**
- * Spectrum view drawing (#28). The static grid (gridlines and labels) is
- * rendered once per canvas size into an offscreen canvas and blitted each
- * frame; the spectrum, peak trace and markers are plain path calls, so a
+ * Spectrum view drawing (#28). The static grid (gridlines and frequency
+ * labels) and the dB labels are rendered once per canvas size into two
+ * offscreen canvases and blitted each frame: the grid under the spectrum, the
+ * dB labels on top of it with a backing, so bars and peak ticks can't cover
+ * them (#35). The spectrum, peak trace and markers are plain path calls, so a
  * frame allocates nothing.
  */
 import type { CanvasFrame } from '../../ui';
@@ -10,10 +12,12 @@ import { MAX_DB, MAX_HZ, MIN_DB, MIN_HZ, type SpectrumEngine } from './engine';
 
 /** Colours from styles.css (canvas can't read CSS variables without a style lookup). */
 const COLORS = {
-  gridMinor: 'rgba(138, 145, 156, 0.12)',
-  gridMajor: 'rgba(138, 145, 156, 0.35)',
-  label: '#8a919c',
+  gridMinor: 'rgba(154, 161, 172, 0.12)',
+  gridMajor: 'rgba(154, 161, 172, 0.35)',
+  label: '#9aa1ac', // --muted: 6.8:1 on --surface
   labelMajor: '#e8eaed',
+  /** Behind the dB labels: --surface, mostly opaque. */
+  labelBacking: 'rgba(21, 24, 29, 0.85)',
   fill: 'rgba(74, 222, 128, 0.22)',
   line: '#4ade80',
   peak: '#f59e0b',
@@ -21,7 +25,7 @@ const COLORS = {
   dominant: '#e8eaed',
 };
 
-const FONT = '10px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+const FONT = '11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
 
 /** Margins around the plot area, in CSS px. dB labels sit inside the plot; frequency labels below it. */
 const PAD = { left: 1, right: 1, top: 1, bottom: 16 };
@@ -90,9 +94,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number):
     }
   }
 
-  // Horizontal lines every 20 dB, labelled inside the plot.
-  ctx.font = FONT;
-  ctx.textAlign = 'left';
+  // Horizontal lines every 20 dB (their labels are a separate layer, drawn over the spectrum).
   for (let db = MAX_DB; db >= MIN_DB; db -= 20) {
     const py = Math.round(dbToY(db, p)) + 0.5;
     ctx.strokeStyle = db === MAX_DB || db === MIN_DB ? COLORS.gridMajor : COLORS.gridMinor;
@@ -100,12 +102,9 @@ function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number):
     ctx.moveTo(p.left, py);
     ctx.lineTo(p.left + p.width, py);
     ctx.stroke();
-    const last = db - 20 < MIN_DB;
-    ctx.textBaseline = last ? 'bottom' : 'top';
-    ctx.fillStyle = COLORS.label;
-    const text = db === MAX_DB ? '0 dB' : `−${-db}`;
-    ctx.fillText(text, p.left + 4, last ? py - 2 : py + 2);
   }
+  ctx.font = FONT;
+  ctx.textAlign = 'left';
 
   // Frequency labels below the plot: majors first, then the others where they fit.
   ctx.textBaseline = 'bottom';
@@ -124,10 +123,32 @@ function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number):
   }
 }
 
-/** Offscreen copy of the grid, redrawn only when the canvas size or DPR changes. */
-export class GridCache {
+/** dB labels at the left edge of the plot, each on a small backing so the data under it can't hide it. */
+function drawDbLabels(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const p = plotArea(width, height);
+  ctx.clearRect(0, 0, width, height);
+  ctx.font = FONT;
+  ctx.textAlign = 'left';
+  for (let db = MAX_DB; db >= MIN_DB; db -= 20) {
+    const py = Math.round(dbToY(db, p)) + 0.5;
+    const last = db - 20 < MIN_DB;
+    const text = db === MAX_DB ? '0 dB' : `−${-db}`;
+    const w = ctx.measureText(text).width;
+    const top = last ? py - 15 : py + 1;
+    ctx.fillStyle = COLORS.labelBacking;
+    ctx.fillRect(p.left + 1, top, w + 6, 14);
+    ctx.fillStyle = COLORS.label;
+    ctx.textBaseline = last ? 'bottom' : 'top';
+    ctx.fillText(text, p.left + 4, last ? py - 2 : py + 2);
+  }
+}
+
+/** An offscreen layer, redrawn only when the canvas size or DPR changes. */
+class Layer {
   private canvas: HTMLCanvasElement | null = null;
   private key = '';
+
+  constructor(private readonly render: (ctx: CanvasRenderingContext2D, width: number, height: number) => void) {}
 
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, dpr: number): void {
     const key = `${width}x${height}@${dpr}`;
@@ -138,10 +159,24 @@ export class GridCache {
       const g = this.canvas.getContext('2d');
       if (!g) return;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawGrid(g, width, height);
+      this.render(g, width, height);
       this.key = key;
     }
     if (this.canvas) ctx.drawImage(this.canvas, 0, 0, width, height);
+  }
+}
+
+/** Offscreen copies of the grid (under the spectrum) and of the dB labels (over it). */
+export class GridCache {
+  private readonly grid = new Layer(drawGrid);
+  private readonly labels = new Layer(drawDbLabels);
+
+  draw(ctx: CanvasRenderingContext2D, width: number, height: number, dpr: number): void {
+    this.grid.draw(ctx, width, height, dpr);
+  }
+
+  drawLabels(ctx: CanvasRenderingContext2D, width: number, height: number, dpr: number): void {
+    this.labels.draw(ctx, width, height, dpr);
   }
 }
 
@@ -246,6 +281,7 @@ export function drawSpectrum(frame: CanvasFrame, engine: SpectrumEngine, grid: G
     }
   }
   ctx.restore();
+  grid.drawLabels(ctx, width, height, dpr);
 }
 
 function strokeTrace(ctx: CanvasRenderingContext2D, engine: SpectrumEngine, values: Float32Array, p: Plot): void {

@@ -16,6 +16,13 @@
  * and iOS PWAs can't run audio in the background anyway. Revisit in M7 if
  * there is demand; it would be an explicit opt-in, not a default.
  *
+ * Decision (#34): after an interruption (call, Siri, Control Center, screen
+ * lock, another app) tabs that make sound, the Metronome and Tone, stop and
+ * say why; they never restart by themselves. Tabs that only listen, the
+ * Tuner and Analyzer, show "Paused" and carry on by themselves once audio and
+ * the mic are back, and drop to stopped if the mic track ends. The reasoning
+ * and the helpers are in `src/audio/interruptions.ts`.
+ *
  * Rules for tab authors
  * 1. Connect sound to `scope.output()`, not `ctx.destination`.
  * 2. Start/stop audio in `useEffect` and stop it in the cleanup.
@@ -23,11 +30,17 @@
  * 4. For anything else started outside an effect (timers, workers, module
  *    singletons such as the metronome scheduler), register `scope.onLeave(stop)`.
  * 5. After an `await`, check `scope.active` before starting anything.
+ * 6. Keep the screen awake while running with `useWakeLock(running)` (#33).
+ *    It is released when `running` turns false and always when the tab is left.
+ * 7. Never show "playing"/"listening" while audio is interrupted: sound tabs
+ *    use `useStopOnInterruption(playing, stop)`, listening tabs
+ *    `listenStatus(listening, mic, useAudioState())` (#34).
  */
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { getAudioContext } from '../audio/context';
 import { openMic, type MicHandle } from '../audio/mic';
+import { holdWakeLock } from '../audio/wakelock';
 import type { TabId } from './index';
 
 export interface TabScope {
@@ -47,6 +60,11 @@ export interface TabScope {
   output(): GainNode;
   /** `openMic()` whose handle is stopped automatically when the tab is left. Rejects with an AbortError if the tab was left meanwhile. */
   openMic(): Promise<MicHandle>;
+  /**
+   * Keep the screen awake (#33) until the returned function is called or the
+   * tab is left, whichever comes first. A no-op once the tab has been left.
+   */
+  keepAwake(): () => void;
 }
 
 /** How long the output bus takes to fade to silence on leave, in seconds. */
@@ -101,6 +119,15 @@ export function createTabScope(id: TabId): TabScope & { leave(): void } {
       scope.onLeave(handle.stop);
       return handle;
     },
+    keepAwake() {
+      if (!active) return () => {};
+      const release = holdWakeLock();
+      const unregister = scope.onLeave(release);
+      return () => {
+        unregister();
+        release();
+      };
+    },
     leave() {
       if (!active) return;
       active = false;
@@ -141,6 +168,17 @@ export function useTabScope(): TabScope {
   const scope = useContext(TabScopeContext);
   if (!scope) throw new Error('useTabScope() must be used inside a tab');
   return scope;
+}
+
+/**
+ * Keep the screen awake while `on` is true (#33): one line per tab, e.g.
+ * `useWakeLock(playing)`. Released when `on` turns false, on unmount and when
+ * the tab is left; re-acquired after the app returns to the foreground.
+ * Does nothing where the Screen Wake Lock API is unsupported.
+ */
+export function useWakeLock(on: boolean): void {
+  const scope = useTabScope();
+  useEffect(() => (on ? scope.keepAwake() : undefined), [on, scope]);
 }
 
 /** The scope of the tab currently shown, for code outside components (e.g. a module-level scheduler). */

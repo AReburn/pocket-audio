@@ -10,6 +10,13 @@
  *   to `suspended`/`interrupted` while the page is visible, when the page
  *   becomes visible again, on `pageshow`/`focus`, and on any later tap or key
  *   (iOS sometimes requires a fresh gesture after an interruption).
+ * - Interruptions and route changes (#34): `state` is `'interrupted'` while
+ *   `navigator.audioSession.state` says so, even if the context still claims
+ *   to be running (iOS during a call or Siri). The session's `statechange`
+ *   and `mediaDevices` `devicechange` (headphones plugged or unplugged)
+ *   re-read the state and try to resume, like a context `statechange`.
+ *   What each tab does while audio is interrupted is decided in
+ *   `src/audio/interruptions.ts`.
  */
 import { signal, type ReadonlySignal } from '@preact/signals';
 
@@ -28,8 +35,10 @@ export interface AudioLifecycleEnv<C extends AudioContextLike> {
   window?: EventTarget;
   /** Receives `visibilitychange`; `visibilityState` is read on each event. */
   document?: EventTarget & { readonly visibilityState: string };
-  /** `navigator.audioSession` where supported. */
-  audioSession?: { type: string };
+  /** `navigator.audioSession` where supported. `state` and `statechange` are used when present. */
+  audioSession?: { type: string; readonly state?: string } & Partial<Pick<EventTarget, 'addEventListener'>>;
+  /** `navigator.mediaDevices`: receives `devicechange` (audio route changes). */
+  mediaDevices?: EventTarget;
   /** Called synchronously inside the first unlocking gesture (e.g. play a silent buffer). */
   prime?(ctx: C): void;
 }
@@ -48,7 +57,8 @@ export interface AudioLifecycle<C extends AudioContextLike> {
 
 const GESTURES = ['pointerdown', 'keydown', 'touchend'] as const;
 
-function toState(s: string): AudioState {
+function toState(s: string, session?: string): AudioState {
+  if (s === 'running' && session === 'interrupted') return 'interrupted';
   return s === 'running' || s === 'suspended' || s === 'interrupted' || s === 'closed' ? s : 'suspended';
 }
 
@@ -63,7 +73,7 @@ export function createAudioLifecycle<C extends AudioContextLike>(env: AudioLifec
 
   const visible = () => !env.document || env.document.visibilityState === 'visible';
   const sync = () => {
-    if (ctx) state.value = toState(ctx.state);
+    if (ctx) state.value = toState(ctx.state, env.audioSession?.state);
   };
 
   const onStateChange = () => {
@@ -134,6 +144,9 @@ export function createAudioLifecycle<C extends AudioContextLike>(env: AudioLifec
     env.window?.addEventListener('pageshow', autoResume);
     env.window?.addEventListener('focus', autoResume);
     env.document?.addEventListener('visibilitychange', autoResume);
+    // Interruptions the context itself may not report, and audio route changes.
+    env.audioSession?.addEventListener?.('statechange', onStateChange);
+    env.mediaDevices?.addEventListener('devicechange', onStateChange);
   }
 
   return { state, context, resume, install, setSessionType };

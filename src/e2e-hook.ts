@@ -5,6 +5,7 @@
  */
 import { audioState, getAudioContext, resumeAudio } from './audio/context';
 import { micUsers } from './audio/mic';
+import { wakeLockActive, wakeLockHolders } from './audio/wakelock';
 import { getActiveTabScope } from './tabs/lifecycle';
 
 export interface PocketAudioE2E {
@@ -13,6 +14,8 @@ export interface PocketAudioE2E {
   resumeAudio: typeof resumeAudio;
   audioState(): string;
   micUsers(): number;
+  /** Wake lock holders and whether the browser granted it (#33). */
+  wakeLock(): { holders: number; active: boolean };
 }
 
 export function install(): void {
@@ -22,6 +25,7 @@ export function install(): void {
     resumeAudio,
     audioState: () => audioState.value,
     micUsers: () => micUsers.value,
+    wakeLock: () => ({ holders: wakeLockHolders.value, active: wakeLockActive.value }),
   };
   (window as { __pocketAudio?: PocketAudioE2E }).__pocketAudio = api;
 }

@@ -40,7 +40,19 @@ The microphone only works over HTTPS (or localhost), so use the deployed Pages b
 2. Share → **Add to Home Screen**.
 3. Launch from the home screen icon. Allow microphone access when the Tuner or Analyzer asks.
 
-Known PWA limits: audio stops when the screen locks or the app is backgrounded.
+Known PWA limits: audio stops when the screen locks or the app is backgrounded. The screen is kept awake while a tab
+is running (where iOS allows it), and after a call or Siri the Metronome and Tone stay stopped until you tap Start again.
+
+## Known limitations
+
+- **Audio stops when the screen locks or the app is backgrounded.** This is an iOS limit for web apps. The screen is
+  kept awake while a tab is running so this rarely comes up mid-practice.
+- **The level meter is relative, not calibrated.** The Analyzer reads dBFS from the phone mic, not sound pressure level.
+- **Tuner range is 40 Hz–2 kHz.** That covers bass through banjo and guitar; notes outside it read as no pitch.
+- **One tab at a time.** Switching tabs stops the previous tab's sound and releases the mic, including the Metronome.
+- **Not yet built (post-1.0 backlog):** metronome subdivisions, practice trainers and presets, a strobe tuner view,
+  noise and sweep generators, an oscilloscope view, freeze/capture and an A-weighted level estimate.
+  See the issues labeled `stretch`.
 
 ## Project layout
 

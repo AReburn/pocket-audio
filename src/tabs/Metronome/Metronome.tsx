@@ -14,11 +14,12 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio } from '../../audio/context';
+import { useStopOnInterruption } from '../../audio/interruptions';
 import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from '../../audio/scheduler';
 import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
 import { getSetting, useSetting } from '../../state/settings';
-import { AudioPrompt, Segmented, Slider, Stepper } from '../../ui';
-import { useTabScope } from '../lifecycle';
+import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
+import { useTabScope, useWakeLock } from '../lifecycle';
 import { createClickPlayer, voiceFor, type ClickPlayer } from './sounds';
 import './metronome.css';
 
@@ -50,6 +51,9 @@ export function Metronome() {
   const [volume, setVolume] = useSetting('metronome.volume');
   const [playing, setPlaying] = useState(false);
   const [pulse, setPulse] = useState<Pulse | null>(null);
+  useWakeLock(playing);
+  // Interruptions (#34): stop, never restart by itself; see src/audio/interruptions.ts.
+  const interrupted = useStopOnInterruption(playing, () => setPlaying(false));
 
   const engine = useRef<{ scheduler: Scheduler; player: ClickPlayer } | null>(null);
   const live = useRef({ accent, bpm, subdivisions });
@@ -124,9 +128,14 @@ export function Metronome() {
   const signature = TIME_SIGNATURES.find((s) => s.value === beatsPerBar)?.label ?? `${beatsPerBar}/4`;
 
   return (
-    <section class="metronome">
-      <h1 class="metronome-title">Metronome</h1>
+    <section class="screen metronome" aria-labelledby="metronome-title">
+      <header class="screen-head">
+        <h1 class="screen-title" id="metronome-title">
+          Metronome
+        </h1>
+      </header>
       <AudioPrompt />
+      <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Start to play again.' : null} />
 
       <div
         class="beats"
@@ -151,12 +160,22 @@ export function Metronome() {
           min={MIN_BPM}
           max={MAX_BPM}
           format={(v) => String(Math.round(v))}
+          ariaValueText={(v) => `${Math.round(v)} BPM`}
           onChange={setBpm}
         />
         <div class="bpm-unit" aria-hidden="true">
           BPM
         </div>
-        <Slider label="Tempo" hideLabel hideValue value={bpm} min={MIN_BPM} max={MAX_BPM} onChange={setBpm} />
+        <Slider
+          label="Tempo"
+          hideLabel
+          hideValue
+          value={bpm}
+          min={MIN_BPM}
+          max={MAX_BPM}
+          format={(v) => `${v} BPM`}
+          onChange={setBpm}
+        />
       </div>
 
       <div class="transport">
@@ -170,14 +189,14 @@ export function Metronome() {
         >
           Tap
         </button>
-        <button type="button" class="start-button" data-playing={playing} onClick={() => void toggle()}>
+        <button type="button" class={`primary-button${playing ? ' running' : ''}`} onClick={() => void toggle()}>
           {playing ? 'Stop' : 'Start'}
         </button>
       </div>
 
       <Segmented label="Time signature" options={TIME_SIGNATURES} value={beatsPerBar} onChange={setBeatsPerBar} />
 
-      <div class="metronome-row">
+      <div class="inline-field">
         <span class="control-label" id="metronome-accent-label">
           Accent first beat
         </span>
