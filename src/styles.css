@@ -71,6 +71,17 @@
 
 html, body, #app { height: 100%; margin: 0; }
 
+/* Native-app feel (#47): the page never scrolls, rubber-bands or zooms. Only .panel may scroll, as a fallback
+ * for content taller than the screen (very large text). pan-x/pan-y without pinch-zoom also stops double-tap zoom. */
+html, body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x pan-y;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   font-size: var(--text-md);
@@ -110,7 +121,9 @@ body {
 
 .panel {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right)) var(--space-3)
     max(var(--space-4), env(safe-area-inset-left));
 }
