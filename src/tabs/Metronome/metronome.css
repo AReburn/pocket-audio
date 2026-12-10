@@ -97,10 +97,6 @@
 .subdivisions .segmented-field { flex: 0 0 min(220px, 62%); }
 
 /* Volume on one line: label, slider, value. */
-.volume { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); }
-.volume .control-label { flex: none; width: 4.5em; margin: 0; color: var(--text); font-size: var(--text-sm); }
-.volume .slider-field { flex: 1; min-width: 0; }
-.volume .control-value { flex: none; min-width: 3.2em; text-align: right; font-size: var(--text-sm); }
 
 /* Keep the main screen on one iPhone 14 screen (#14, #15): a little tighter than the shared default. */
 .metronome { gap: 10px; }

@@ -1,5 +1,5 @@
 /**
- * Metronome tab (#12): BPM, start/stop, time signature, accent, volume and a
+ * Metronome tab (#12): BPM, start/stop, time signature, accent and a
  * beat indicator that lights when each click is heard.
  *
  * Audio: `createScheduler` hands out ticks ~100 ms ahead on the AudioContext
@@ -27,13 +27,16 @@ import { useStopOnInterruption } from '../../audio/interruptions';
 import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from '../../audio/scheduler';
 import { isBarMuted } from '../../audio/scheduler-practice';
 import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
-import { getSetting, useSetting } from '../../state/settings';
+import { DEFAULT_SETTINGS, getSetting, useSetting } from '../../state/settings';
 import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { Presets } from './Presets';
 import { Trainers } from './Trainers';
 import { createClickPlayer, voiceFor, type ClickPlayer } from './sounds';
 import './metronome.css';
+
+/** Fixed click level: the phone's volume buttons set the loudness (the old volume slider was removed). */
+const CLICK_VOLUME = DEFAULT_SETTINGS.metronome.volume;
 
 /** Time signatures offered; each maps to a distinct beats-per-bar count. */
 export const TIME_SIGNATURES = [
@@ -74,7 +77,6 @@ export function Metronome() {
   const [beatsPerBar, setBeatsPerBar] = useSetting('metronome.beatsPerBar');
   const [subdivisions, setSubdivisions] = useSetting('metronome.subdivisions');
   const [accent, setAccent] = useSetting('metronome.accent');
-  const [volume, setVolume] = useSetting('metronome.volume');
   const [mutedBeats, setMutedBeats] = useSetting('metronome.mutedBeats');
   const [gapSetting] = useSetting('metronome.gap');
   const [speedSetting] = useSetting('metronome.speed');
@@ -97,7 +99,7 @@ export function Metronome() {
   useEffect(() => {
     if (!playing) return;
     const ctx = getAudioContext();
-    const player = createClickPlayer(ctx, scope.output(), getSetting('metronome.volume'));
+    const player = createClickPlayer(ctx, scope.output(), CLICK_VOLUME);
     const queue: Beat[] = [];
     const scheduler = createScheduler(ctx, {
       bpm: getSetting('metronome.bpm'),
@@ -147,10 +149,6 @@ export function Metronome() {
   useEffect(() => {
     engine.current?.scheduler.update({ muted: mutedBeats, gap, speed });
   }, [mutedBeats, gap, speed]);
-
-  useEffect(() => {
-    engine.current?.player.setVolume(volume);
-  }, [volume]);
 
   const taps = useRef<number[]>([]);
   const tap = (timeMs: number) => {
@@ -268,26 +266,6 @@ export function Metronome() {
         </span>
         <Segmented label="Subdivisions" hideLabel options={SUBDIVISIONS} value={subdivisions} onChange={setSubdivisions} />
       </div>
-
-      <div class="volume">
-        <span class="control-label" aria-hidden="true">
-          Volume
-        </span>
-        <Slider
-          label="Volume"
-          hideLabel
-          hideValue
-          value={Math.round(volume * 100)}
-          min={0}
-          max={100}
-          format={(v) => `${v}%`}
-          onChange={(v) => setVolume(v / 100)}
-        />
-        <span class="control-value" aria-hidden="true">
-          {Math.round(volume * 100)}%
-        </span>
-      </div>
-
 
       <div class="inline-field option-row">
         <div class="accent-group">

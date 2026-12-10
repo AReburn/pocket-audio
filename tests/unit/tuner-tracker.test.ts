@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { centsBetween, noteNameToFrequency } from '../../src/dsp/notes';
 import { detectPitch } from '../../src/dsp/pitch';
-import { CHROMATIC, presetById } from '../../src/tabs/Tuner/presets';
 import { IN_TUNE_CENTS, formatCents, formatHz, toReading } from '../../src/tabs/Tuner/reading';
 import { PitchTracker } from '../../src/tabs/Tuner/tracker';
 import { harmonics, noise } from '../helpers/signals';
@@ -119,31 +118,24 @@ describe('PitchTracker: smoothing', () => {
 
 describe('toReading', () => {
   it('shows the nearest note chromatically, with cents and its target', () => {
-    const r = toReading({ frequency: 440 * 2 ** (12 / 1200), live: true }, CHROMATIC, 440);
-    expect(r).toMatchObject({ name: 'A', octave: 4, targetHz: 440, inTune: false, live: true, string: null, heard: 'A4' });
+    const r = toReading({ frequency: 440 * 2 ** (12 / 1200), live: true }, 440);
+    expect(r).toMatchObject({ name: 'A', octave: 4, targetHz: 440, inTune: false, live: true });
     expect(r.cents).toBeCloseTo(12, 6);
   });
 
   it(`is in tune within ±${IN_TUNE_CENTS} cents`, () => {
-    const at = (c: number) => toReading({ frequency: 196 * 2 ** (c / 1200), live: true }, CHROMATIC, 440).inTune;
+    const at = (c: number) => toReading({ frequency: 196 * 2 ** (c / 1200), live: true }, 440).inTune;
     expect([at(0), at(2.9), at(-3), at(3.1), at(-4)]).toEqual([true, true, true, false, false]);
   });
 
   it('uses the A4 calibration', () => {
-    const r = toReading({ frequency: 442, live: true }, CHROMATIC, 442);
+    const r = toReading({ frequency: 442, live: true }, 442);
     expect(r.name).toBe('A');
     expect(r.cents).toBeCloseTo(0, 9);
-    expect(toReading({ frequency: 440, live: true }, CHROMATIC, 442).cents).toBeCloseTo(-7.85, 2);
-    expect(toReading({ frequency: 415, live: true }, CHROMATIC, 415).heard).toBe('A4'); // baroque pitch
+    expect(toReading({ frequency: 440, live: true }, 442).cents).toBeCloseTo(-7.85, 2);
+    expect(toReading({ frequency: 415, live: true }, 415).name).toBe('A'); // baroque pitch
   });
 
-  it('targets the nearest string of a preset, even when far off', () => {
-    const openG = presetById('banjo-open-g');
-    const r = toReading({ frequency: noteNameToFrequency('C#3')!, live: true }, openG, 440);
-    expect(r).toMatchObject({ name: 'D', octave: 3, heard: 'C♯3', inTune: false });
-    expect(r.string!.string.number).toBe(4);
-    expect(r.cents).toBeCloseTo(-100, 6);
-  });
 });
 
 describe('formatting', () => {
