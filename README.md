@@ -47,12 +47,12 @@ is running (where iOS allows it), and after a call or Siri the Metronome and Ton
 
 - **Audio stops when the screen locks or the app is backgrounded.** This is an iOS limit for web apps. The screen is
   kept awake while a tab is running so this rarely comes up mid-practice.
-- **The level meter is relative, not calibrated.** The Analyzer reads dBFS from the phone mic, not sound pressure level.
+- **The level meter is relative unless you calibrate it.** The Analyzer reads dBFS from the phone mic. The dB(A) figure
+  is an estimate: set an offset against a reference meter under Analyzer → More, and phone mics still vary.
 - **Tuner range is 40 Hz–2 kHz.** That covers bass through banjo and guitar; notes outside it read as no pitch.
 - **One tab at a time.** Switching tabs stops the previous tab's sound and releases the mic, including the Metronome.
-- **Not yet built (post-1.0 backlog):** metronome subdivisions, practice trainers and presets, a strobe tuner view,
-  noise and sweep generators, an oscilloscope view, freeze/capture and an A-weighted level estimate.
-  See the issues labeled `stretch`.
+- **Tuner is chromatic only.** No instrument presets or strobe view; the needle and the note name cover tuning any
+  instrument.
 
 ## Project layout
 
