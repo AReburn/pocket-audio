@@ -4,12 +4,12 @@ The work is tracked as GitHub milestones and issues. This file is the overview.
 
 | Milestone | Outcome | Release |
 |---|---|---|
-| **M1 – Scaffold & Infrastructure** | App shell with four tabs, CI, Pages deploy, installable PWA | v0.1.0 |
+| **M1 – Scaffold & Infrastructure** | App shell with four tabs, CI, Pages deploy, installable PWA | — |
 | **M2 – Audio Core** | Shared AudioContext, mic input, settings, note math, shared controls | — |
-| **M3 – Metronome** | Usable metronome replacing Pulse | v0.2.0 |
-| **M4 – Tuner** | Usable tuner replacing PanoTuner | v0.3.0 |
-| **M5 – Tone Generator** | Usable tone and drone generator replacing Sonic | v0.4.0 |
-| **M6 – Analyzer** | Usable spectrum analyzer replacing SonicTools | v0.5.0 |
+| **M3 – Metronome** | Usable metronome replacing Pulse | — |
+| **M4 – Tuner** | Usable tuner replacing PanoTuner | — |
+| **M5 – Tone Generator** | Usable tone and drone generator replacing Sonic | — |
+| **M6 – Analyzer** | Usable spectrum analyzer replacing SonicTools | v0.5.0 (M2–M6 together) |
 | **M7 – Polish & PoC Release** | Wake lock, interruptions, accessibility, device pass | v1.0.0 |
 
 Issues labeled `stretch` are nice-to-haves that can slip without blocking a milestone.
