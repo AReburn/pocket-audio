@@ -395,7 +395,15 @@ export function Analyzer() {
         </div>
       </div>
 
-      {VIEWS.length > 1 && <Segmented label="View" hideLabel options={VIEWS} value={view} onChange={setView} />}
+      <div class="an-viewbar">
+        <Segmented class="an-view" label="View" hideLabel options={VIEWS} value={view} onChange={setView} />
+        <button type="button" class="toggle-button an-freeze" aria-pressed={frozen} disabled={!live && !frozen} onClick={toggleFreeze}>
+          Freeze
+        </button>
+        <button type="button" class="button an-save" aria-label="Save image" disabled={!frozen} onClick={save}>
+          Save
+        </button>
+      </div>
 
       <div>
         <canvas
@@ -413,21 +421,6 @@ export function Analyzer() {
         <p class="an-cursor" data-testid="cursor-readout">
           {cursorText}
         </p>
-      </div>
-
-      <div class="an-actions">
-        <button
-          type="button"
-          class="toggle-button an-freeze"
-          aria-pressed={frozen}
-          disabled={!live && !frozen}
-          onClick={toggleFreeze}
-        >
-          Freeze
-        </button>
-        <button type="button" class="button an-save" disabled={!frozen} onClick={save}>
-          Save image
-        </button>
       </div>
 
       <div class="an-level">
@@ -453,36 +446,18 @@ export function Analyzer() {
             <span key={db}>{db === 0 ? '0 dBFS' : formatDb(db, '').replace('.0', '')}</span>
           ))}
         </div>
-        <p class="an-caption">Relative to digital full scale, not a calibrated sound level (SPL).</p>
         <div class="an-dba" role="group" aria-label="A-weighted level estimate">
-          <div class="an-level-head">
-            <span class="an-label">A-weighted level</span>
-            <span class="an-dba-value" data-testid="dba-value">
-              {dbaText}
-            </span>
-          </div>
-          <p class="an-caption" data-testid="dba-caption">
-            {calibrationDb > 0
-              ? `Estimate: A-weighted level plus your +${calibrationDb} dB offset. A phone is not a certified sound level meter.`
-              : 'Uncalibrated estimate, relative to full scale. Set an offset under More to read dB(A).'}
-          </p>
+          <span class="an-label">A-weighted estimate</span>
+          <span class="an-dba-value" data-testid="dba-value">
+            {dbaText}
+          </span>
         </div>
+        <p class="an-caption" data-testid="dba-caption">
+          {calibrationDb > 0
+            ? `Estimate: A-weighted level plus your +${calibrationDb} dB offset. dBFS is relative to digital full scale.`
+            : 'Uncalibrated estimate: dBFS is relative to digital full scale, not SPL. Set an offset under More for dB(A).'}
+        </p>
       </div>
-
-      {view === 'spectrum' && (
-        <div class="an-controls">
-          <Segmented
-            label="Resolution (octave)"
-            options={RESOLUTIONS}
-            value={bandsPerOctave}
-            onChange={setBandsPerOctave}
-            disabled={frozen}
-          />
-          <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
-            Peak hold
-          </button>
-        </div>
-      )}
 
       <div class="an-more">
         <button
@@ -496,6 +471,20 @@ export function Analyzer() {
         </button>
         {moreOpen && (
           <div id="an-more-body" class="an-more-body">
+            {view === 'spectrum' && (
+              <div class="an-controls">
+                <Segmented
+                  label="Resolution (octave)"
+                  options={RESOLUTIONS}
+                  value={bandsPerOctave}
+                  onChange={setBandsPerOctave}
+                  disabled={frozen}
+                />
+                <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
+                  Peak hold
+                </button>
+              </div>
+            )}
             <h2 class="an-more-title">dB(A) calibration</h2>
             <p class="an-caption">
               Hold a reference sound level meter beside the phone and play a steady sound. Enter its dB(A) reading below, or adjust the

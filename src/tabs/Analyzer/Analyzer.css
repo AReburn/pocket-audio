@@ -1,13 +1,13 @@
 /* Analyzer tab (M6). Layout and tokens come from src/styles.css; scoped under .an-*. */
 
-.screen.analyzer { max-width: 720px; }
+.screen.analyzer { max-width: 720px; gap: var(--space-2); }
 
 .an-start { min-width: 96px; }
 
 .an-graph {
   display: block;
   width: 100%;
-  height: clamp(200px, 36vh, 420px);
+  height: clamp(170px, 28vh, 420px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -16,9 +16,10 @@
 
 .an-graph.frozen { border-color: var(--accent); }
 
-/* Freeze and Save image, side by side under the graph. */
-.an-actions { display: flex; gap: var(--space-3); }
-.an-actions > * { flex: 1; min-width: 0; }
+/* View picker with Freeze and Save beside it. */
+.an-viewbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); }
+.an-viewbar .an-view { flex: 1 1 140px; min-width: 0; }
+.an-viewbar .button, .an-viewbar .toggle-button { padding: 0 var(--space-3); }
 
 .an-controls {
   display: flex;
@@ -129,8 +130,7 @@
 }
 
 /* A-weighted level */
-.an-dba { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.an-dba .an-level-head { margin-bottom: 0; }
+.an-dba { display: flex; align-items: baseline; justify-content: space-between; column-gap: var(--space-2); margin-top: var(--space-2); }
 .an-dba-value { font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Collapsible "More": dB(A) calibration */

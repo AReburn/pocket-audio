@@ -28,6 +28,9 @@ const micUsers = (page: Page) => page.evaluate(() => (window as unknown as Win).
 const trackStates = (page: Page) =>
   page.evaluate(() => (window as unknown as Win).__streams.flatMap((s) => s.getTracks()).map((t) => t.readyState));
 
+/** Resolution, peak hold and the dB(A) calibration live in the collapsible "More" section. */
+const openMore = (page: Page) => page.getByRole('button', { name: /^More/ }).click();
+
 async function start(page: Page) {
   await page.goto('/#analyzer');
   await page.waitForFunction(() => !!(window as unknown as Win).__pocketAudio);
@@ -96,10 +99,12 @@ test('leaving the tab releases the microphone', async ({ page }) => {
 
 test('resolution and peak hold persist across tab switches', async ({ page }) => {
   await page.goto('/#analyzer');
+  await openMore(page);
   await page.getByRole('radio', { name: '1/3 octave' }).click();
   await page.getByRole('button', { name: 'Peak hold' }).click();
   await page.getByRole('tab', { name: 'Metronome' }).click();
   await page.getByRole('tab', { name: 'Analyzer' }).click();
+  await openMore(page);
   await expect(page.getByRole('radio', { name: '1/3 octave' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('button', { name: 'Peak hold' })).toHaveAttribute('aria-pressed', 'false');
 });
@@ -119,12 +124,15 @@ test('the scope view shows a triggered waveform; the view choice persists', asyn
     .poll(() => page.getByTestId('cursor-readout').innerText(), { intervals: [60], timeout: 15_000 })
     .toMatch(/^\d+(\.\d+)? ms across · ±[\d.]+ full scale · triggered$/);
   // Spectrum-only controls are hidden.
+  await openMore(page);
+  await expect(page.getByRole('radiogroup', { name: 'Resolution (octave)' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Peak hold' })).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'Tuner' }).click();
   await page.getByRole('tab', { name: 'Analyzer' }).click();
   await expect(page.getByRole('radio', { name: 'Scope' })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('radio', { name: 'Spectrum' }).click();
+  await openMore(page);
   await expect(page.getByRole('button', { name: 'Peak hold' })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -150,6 +158,7 @@ test('Freeze holds the display while the mic keeps running; Save image downloads
   await expect(levels).toHaveText(before.levels);
   await expect(page.getByTestId('dominant-hz')).toHaveText(before.hz);
   expect(await micUsers(page)).toBe(1); // the mic stays open, so unfreezing is instant
+  await openMore(page);
   await expect(page.getByRole('radio', { name: '1/12 octave' })).toBeDisabled(); // changing the bands would clear the frame
 
   // No Web Share API here: the PNG downloads.
