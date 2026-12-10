@@ -205,12 +205,14 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
           '–'
         )}
       </p>
-      <p class="tuner-cents" data-testid="tuner-cents">
-        {r ? `${formatCents(r.cents)}${hint}` : ' '}
-      </p>
-      <p class="tuner-freq">
-        {r ? (r.string ? `Hearing ${r.heard} · ${formatHz(r.frequency)}` : formatHz(r.frequency)) : status || ' '}
-      </p>
+      <div class="tuner-readout">
+        <p class="tuner-cents" data-testid="tuner-cents">
+          {r ? `${formatCents(r.cents)}${hint}` : ' '}
+        </p>
+        <p class="tuner-freq">
+          {r ? (r.string ? `Hearing ${r.heard} · ${formatHz(r.frequency)}` : formatHz(r.frequency)) : status || ' '}
+        </p>
+      </div>
       <p class="visually-hidden" aria-live="polite">
         {announce}
       </p>
@@ -220,7 +222,8 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
 
 /** The preset's strings, nearest one highlighted with its cents offset (#21). */
 function Strings({ preset, reading }: { preset: TunerPreset; reading: TunerReading | null }) {
-  if (!preset.strings.length) return <p class="tuner-strings-hint">Chromatic: shows the nearest note</p>;
+  // Chromatic has no strings to show; the Instrument picker already says "Chromatic", and the space goes to the dial.
+  if (!preset.strings.length) return null;
   const active = reading?.string?.index ?? -1;
   return (
     <ol class="tuner-strings" aria-label={`${preset.instrument} strings, ${preset.tuning}`}>

@@ -30,7 +30,7 @@
 }
 
 .tuner-note {
-  font-size: var(--text-display);
+  font-size: min(calc(60rem / 17), 18vw); /* the dial is the main element, so the note is a little smaller */
   font-weight: 600;
   line-height: 1;
   letter-spacing: -1px;
@@ -39,12 +39,20 @@
 .tuner-acc { font-size: 0.55em; vertical-align: 0.6em; margin-left: 2px; }
 .tuner-octave { font-size: 0.38em; font-weight: 500; color: var(--muted); margin-left: 2px; }
 
-.tuner-display .tuner-cents { margin-top: var(--space-1); font-size: calc(24rem / 17); min-height: 1.25em; color: var(--text); }
+.tuner-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-1);
+}
+.tuner-display .tuner-cents { margin-top: 0; font-size: calc(24rem / 17); min-height: 1.25em; color: var(--text); }
 .tuner-display.in-tune .tuner-cents { color: var(--accent); }
-.tuner-display .tuner-freq { margin-top: var(--space-1); min-height: 1.3em; color: var(--muted); font-size: var(--text-sm); }
+.tuner-display .tuner-freq { margin-top: 0; min-height: 1.3em; color: var(--muted); font-size: var(--text-sm); }
 
 /* Needle gauge */
-.needle-gauge { width: 100%; max-width: 216px; height: auto; overflow: visible; }
+.needle-gauge { width: 100%; max-width: 280px; height: auto; overflow: visible; }
 .needle-arc { fill: none; stroke: var(--border-strong); stroke-width: 2; }
 .needle-zone { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; opacity: 0.6; }
 .needle-tick { stroke: var(--muted); stroke-width: 1.5; }
@@ -90,17 +98,6 @@
 .tuner-string.active { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
 .tuner-string.active .tuner-string-sub { color: var(--text); }
 .tuner-string.in-tune { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
-
-.tuner-strings-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 52px;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  text-align: center;
-}
 
 /* Settings: one line each */
 .tuner-settings { display: flex; flex-direction: column; gap: var(--space-2); }

@@ -66,7 +66,7 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 ### Metronome
 
 - [ ] Clicks are crisp on the speaker and headphones; accent, beat and subdivision voices are clearly different
-- [ ] No pops or crackle at 300 BPM, or when changing volume while playing
+- [ ] No pops or crackle at 300 BPM; the click is at a fixed level, so use the phone's volume buttons
 - [ ] Holds steady for 5 minutes against a reference, also while scrolling and with the screen dimmed but unlocked
 - [ ] The beat dots look in sync with the click on the speaker and on Bluetooth (`getOutputTimestamp()`/`outputLatency` on Safari)
 - [ ] Tap tempo feels responsive: stable values from `pointerdown`, no double-tap zoom on Tap
