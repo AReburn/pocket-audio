@@ -1,6 +1,6 @@
 /*
  * Shared design tokens and styles (#35). Tabs style themselves with these
- * variables and the shared classes below (.screen, .screen-head, .primary-button…).
+ * variables and the shared classes below (.screen, .primary-button…).
  *
  * Colours: every text/background pair in use meets WCAG AA (4.5:1 for text,
  * 3:1 for large text and for the boundaries that identify a control); the
@@ -71,6 +71,17 @@
 
 html, body, #app { height: 100%; margin: 0; }
 
+/* Native-app feel (#47): the page never scrolls, rubber-bands or zooms. Only .panel may scroll, as a fallback
+ * for content taller than the screen (very large text). pan-x/pan-y without pinch-zoom also stops double-tap zoom. */
+html, body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x pan-y;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   font-size: var(--text-md);
@@ -110,14 +121,17 @@ body {
 
 .panel {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right)) var(--space-3)
     max(var(--space-4), env(safe-area-inset-left));
 }
 
 .tabbar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   min-height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--surface);
@@ -153,19 +167,6 @@ body {
   max-width: 480px;
   margin: 0 auto;
 }
-
-.screen-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: var(--control-h);
-}
-
-.screen-title { margin: 0; font-size: var(--text-lg); font-weight: 700; }
-
-/* Secondary text next to a title, e.g. "A4 = 440 Hz". */
-.screen-aside { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 
 /* The main Start/Play button. Green while stopped; neutral "Stop" while running. */
 .primary-button {

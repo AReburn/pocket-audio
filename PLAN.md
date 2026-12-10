@@ -36,7 +36,7 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 
 - [ ] ★ App installs from Share → Add to Home Screen and launches full-screen with the correct icon and name
 - [ ] Layout respects the notch/Dynamic Island and the home indicator; nothing hides under the tab bar
-- [ ] Works offline (airplane mode) after the first launch: all four tabs, the metronome Worker and the pitch worklet load from the precache
+- [ ] Works offline (airplane mode) after the first launch: all three tabs and the tone generator, the metronome Worker and the pitch worklet load from the precache
 - [ ] An update deploys without a stale shell (reopen after a release shows the new version)
 
 ### Audio session and microphone
@@ -66,7 +66,7 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 ### Metronome
 
 - [ ] Clicks are crisp on the speaker and headphones; accent, beat and subdivision voices are clearly different
-- [ ] No pops or crackle at 300 BPM, or when changing volume while playing
+- [ ] No pops or crackle at 300 BPM; the click is at a fixed level, so use the phone's volume buttons
 - [ ] Holds steady for 5 minutes against a reference, also while scrolling and with the screen dimmed but unlocked
 - [ ] The beat dots look in sync with the click on the speaker and on Bluetooth (`getOutputTimestamp()`/`outputLatency` on Safari)
 - [ ] Tap tempo feels responsive: stable values from `pointerdown`, no double-tap zoom on Tap
@@ -74,12 +74,12 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 
 ### Tuner
 
-- [ ] Reads a reference tone (Tone tab on another phone, or a tuning fork) within ±1 cent
+- [ ] Reads a reference tone (tone generator on another phone, or a tuning fork) within ±1 cent
 - [ ] The AudioWorklet loads in Safari and in the installed app (no "compatibility mode" notice), also offline
 - [ ] Nothing is audible from the speaker while tuning and there is no feedback (muted connection to the tab bus)
 - [ ] Gate (clarity 0.8, RMS −54 dBFS): a quiet room gives no readings, a decaying banjo string holds instead of jittering, the needle is responsive while turning a peg
-- [ ] Banjo: the 5th string (G4) and 3rd string (G3) are told apart; bass E1 (41 Hz) reads on the phone mic
-- [ ] The instrument `<select>` opens the iOS picker wheel; the A4 stepper and 440 reset are easy to tap
+- [ ] The banjo 5th string (G4) and 3rd string (G3) read as different notes; bass E1 (41 Hz) reads on the phone mic
+- [ ] The A4 pill in the header opens the stepper; the stepper and 440 reset are easy to tap, and the pill closes again
 - [ ] The whole tab fits without scrolling in Safari on a 6.1″ iPhone (it does at 390 × 664 in tests)
 
 ### Tone
@@ -101,9 +101,9 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 
 ### Accessibility
 
-- [ ] VoiceOver: every control on all four tabs is announced with a name, role and value (e.g. "Tempo, 100 BPM, adjustable"; "C♯" reads as "C sharp"); Start/Stop and tab switches are announced
+- [ ] VoiceOver: every control on all three tabs and the tone generator is announced with a name, role and value (e.g. "Tempo, 100 BPM, adjustable"; "C♯" reads as "C sharp"); Start/Stop and tab switches are announced
 - [ ] VoiceOver announces "Stopped because audio was interrupted" / "Paused…" when they appear, and the Tuner's note changes politely
 - [ ] Dynamic Type: at Settings → Accessibility → Larger Text, one and two steps up (about 112–130%), text grows, nothing overlaps or is cut off, and tabs scroll instead of breaking; check the largest standard size too
 - [ ] Reduce Motion on: beat dots light without the pulse, the needle and level meter jump without easing, and nothing else animates
-- [ ] Pinch zoom works (the viewport no longer disables it) without breaking slider or graph drags
+- [ ] Pinch and double-tap zoom are disabled and the page doesn't scroll or bounce; sliders, steppers and the graph cursor still work (#47)
 - [ ] Increase Contrast / Smart Invert: still readable (not a WCAG requirement; note anything broken)

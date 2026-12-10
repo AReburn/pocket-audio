@@ -53,7 +53,7 @@ const beatsDuring = async (page: Page, ms: number) => {
 const tempo = (page: Page) => page.getByRole('spinbutton', { name: 'Tempo' });
 
 test('starts, follows a BPM change live, and stops', async ({ page }) => {
-  await expect(page.getByRole('heading', { name: 'Metronome' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Metronome' })).toBeAttached();
   await expect(tempo(page)).toHaveAttribute('aria-valuenow', '100');
   await expect(page.locator('.beat-dot')).toHaveCount(4);
 

@@ -100,10 +100,17 @@ test('reads a 440 Hz reference as A4 within 1 cent', async ({ page }) => {
   await expect(page.locator('.tuner-display')).not.toHaveClass(/in-tune/);
 });
 
-test('A4 calibration: 415–466 Hz in 1 Hz steps, applied to the reading and persisted', async ({ page }) => {
+test('A4 is a quiet pill that opens a 415–466 Hz stepper, applied to the reading and persisted', async ({ page }) => {
   await steadyMic(page, 440);
   await boot(page);
+  const pill = page.locator('.tuner-ref');
   const a4 = page.getByRole('spinbutton', { name: 'A4 reference' });
+  await expect(pill).toHaveText(/A4 440 Hz/);
+  await expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await expect(a4).toHaveCount(0);
+
+  await pill.click();
+  await expect(pill).toHaveAttribute('aria-expanded', 'true');
   await expect(a4).toHaveAttribute('aria-valuenow', '440');
   await expect(a4).toHaveAttribute('aria-valuemin', '415');
   await expect(a4).toHaveAttribute('aria-valuemax', '466');
@@ -113,7 +120,7 @@ test('A4 calibration: 415–466 Hz in 1 Hz steps, applied to the reading and per
   await page.getByRole('button', { name: 'Increase A4 reference' }).click();
   await page.getByRole('button', { name: 'Increase A4 reference' }).click();
   await expect(a4).toHaveText('442 Hz');
-  await expect(page.locator('.tuner-ref')).toHaveText('A4 = 442 Hz');
+  await expect(pill).toHaveText(/A4 442 Hz/);
   // 440 Hz against A4 = 442 is 7.85 cents flat.
   await expect(page.getByTestId('tuner-note')).toHaveText('A4');
   await expect(page.getByTestId('tuner-cents')).toHaveText('−8 ¢');
@@ -126,34 +133,12 @@ test('A4 calibration: 415–466 Hz in 1 Hz steps, applied to the reading and per
   await expect(a4).toHaveText('425 Hz');
 
   await page.reload();
-  await expect(page.getByRole('spinbutton', { name: 'A4 reference' })).toHaveText('425 Hz');
+  await expect(page.locator('.tuner-ref')).toHaveText(/A4 425 Hz/);
+  await page.locator('.tuner-ref').click();
   await page.getByRole('button', { name: 'Reset A4 to 440 Hz' }).click();
   await expect(page.getByRole('spinbutton', { name: 'A4 reference' })).toHaveText('440 Hz');
-});
-
-test('banjo preset highlights the nearest string with its offset and is remembered', async ({ page }) => {
-  await steadyMic(page, 196 * 2 ** (-20 / 1200)); // G3, 20 cents flat
-  await boot(page);
-  const instrument = page.getByRole('combobox', { name: 'Instrument' });
-  await expect(instrument).toHaveValue('chromatic');
-  await instrument.selectOption({ label: 'Banjo · Open G (gDGBD)' });
-  const strings = page.getByRole('list', { name: 'Banjo strings, Open G' });
-  await expect(strings.getByRole('listitem')).toHaveText(['G45', 'D34', 'G33', 'B32', 'D41']) // note, octave, string number;
-
-  await page.getByRole('button', { name: 'Start tuner' }).click();
-  const third = strings.getByRole('listitem', { name: 'String 3, G3' });
-  await expect(third).toHaveAttribute('aria-current', 'true');
-  await expect(third).toContainText('−20 ¢');
-  await expect(page.locator('.tuner-caption')).toHaveText('String 3');
-  await expect(page.getByTestId('tuner-note')).toHaveText('G3');
-
-  // The short 5th string, an octave above the 3rd.
-  await page.evaluate(() => ((window as unknown as Win).__osc!.frequency.value = 392));
-  await expect(strings.getByRole('listitem', { name: 'String 5, G4' })).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByTestId('tuner-note')).toHaveText('G4');
-
-  await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Instrument' })).toHaveValue('banjo-open-g');
+  await page.locator('.tuner-ref').click();
+  await expect(page.getByRole('spinbutton', { name: 'A4 reference' })).toHaveCount(0);
 });
 
 test('falls back to the main thread when AudioWorklet is unavailable', async ({ page }) => {

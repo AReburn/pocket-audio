@@ -1,7 +1,9 @@
 /* Tone tab (M5). Layout and tokens come from src/styles.css; scoped under .tone. */
 
-.tone-mode { flex: 0 1 220px; }
-.tone-mode .segment { min-height: 34px; }
+.tone-top { display: flex; align-items: center; gap: var(--space-2); }
+.tone-back { flex: none; min-width: 44px; padding: 0; font-size: var(--text-lg); }
+.tone-mode { flex: 1 1 0; min-width: 0; }
+.tone-mode .segment { min-height: 34px; padding: 0; font-size: var(--text-sm); }
 
 .tone-readout { text-align: center; }
 
@@ -49,7 +51,14 @@
 .tone-notes .segment { min-height: 40px; font-size: var(--text-md); }
 
 /* Two compact controls side by side. */
-.tone-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); align-items: end; }
+.tone-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: end; }
 
 /* Drone interval toggles. */
 .tone-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
+/* Sweep: Loop sits on the stepper row, so it matches the stepper height. */
+.tone-pair > .toggle-button { min-height: var(--control-h); }
+
+/* Sweep progress. No transition, so there is nothing to tone down for reduced motion. */
+.tone-progress { margin: var(--space-2) auto 0; max-width: 240px; height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; }
+.tone-progress-fill { height: 100%; background: var(--accent); }

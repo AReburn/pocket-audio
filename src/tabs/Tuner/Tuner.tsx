@@ -1,8 +1,8 @@
 /**
- * Tuner tab (M4): chromatic needle tuner with A4 calibration and instrument presets.
+ * Tuner tab (M4): chromatic needle tuner with A4 calibration.
  *
  * mic (useMic) → pitch AudioWorklet (~30 readings/s) → PitchTracker (gate + smoothing)
- * → toReading (nearest note or string, against the A4 setting) → display.
+ * → toReading (nearest note, against the A4 setting) → display.
  */
 import { useEffect, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio, useAudioState } from '../../audio/context';
@@ -13,7 +13,6 @@ import { useSetting } from '../../state/settings';
 import { AudioPrompt, MicNotice, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { Needle } from './Needle';
-import { PRESETS, presetById, type TunerPreset } from './presets';
 import { formatCents, formatHz, toReading, type TunerReading } from './reading';
 import { PitchTracker, type TrackedPitch } from './tracker';
 import './Tuner.css';
@@ -25,8 +24,7 @@ const A4_MAX = 466;
 export function Tuner() {
   const scope = useTabScope();
   const [a4, setA4] = useSetting('a4');
-  const [presetId, setPresetId] = useSetting('tuner.preset');
-  const preset = presetById(presetId);
+  const [a4Open, setA4Open] = useState(false);
   const [listening, setListening] = useState(false);
   const mic = useMic(listening);
   // Interruptions (#34): pause while audio or the mic is interrupted and carry on by itself;
@@ -78,18 +76,11 @@ export function Tuner() {
   };
 
   // A frozen reading while paused would look live, so show none.
-  const reading = run === 'live' && pitch ? toReading(pitch, preset, a4) : null;
+  const reading = run === 'live' && pitch ? toReading(pitch, a4) : null;
   const status = STATUS[run];
 
   return (
-    <section class="screen tuner" aria-labelledby="tuner-title">
-      <header class="screen-head">
-        <h1 class="screen-title" id="tuner-title">
-          Tuner
-        </h1>
-        <span class="screen-aside tuner-ref">A4 = {a4} Hz</span>
-      </header>
-
+    <section class="screen tuner">
       {listening && <AudioPrompt label="Tap to resume the tuner" />}
       <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
       {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
@@ -107,35 +98,9 @@ export function Tuner() {
       )}
 
       <Display reading={reading} status={status} />
-      <Strings preset={preset} reading={reading} />
 
-      {/* The label says what a tap does (Start/Stop), so no aria-pressed on top of it. */}
-      <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
-        {run !== 'off' ? 'Stop' : 'Start tuner'}
-      </button>
-
-      <div class="tuner-settings">
-        <label class="inline-field">
-          <span class="control-label">Instrument</span>
-          <select class="tuner-select" value={preset.id} onChange={(e) => setPresetId(e.currentTarget.value)}>
-            {presetGroups().map(([instrument, presets]) =>
-              presets.length === 1 && !presets[0]!.strings.length ? (
-                <option key={presets[0]!.id} value={presets[0]!.id}>
-                  {instrument}
-                </option>
-              ) : (
-                <optgroup key={instrument} label={instrument}>
-                  {presets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {instrument} · {p.tuning} ({p.spelling})
-                    </option>
-                  ))}
-                </optgroup>
-              ),
-            )}
-          </select>
-        </label>
-        <div class="inline-field tuner-a4">
+      {a4Open && (
+        <div class="inline-field tuner-a4" id="tuner-a4-panel">
           <span class="control-label" aria-hidden="true">
             A4
           </span>
@@ -160,6 +125,23 @@ export function Tuner() {
             440
           </button>
         </div>
+      )}
+
+      <div class="tuner-actions">
+        {/* The label says what a tap does (Start/Stop), so no aria-pressed on top of it. */}
+        <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
+          {run !== 'off' ? 'Stop' : 'Start tuner'}
+        </button>
+        <button
+          type="button"
+          class="tuner-ref"
+          aria-expanded={a4Open}
+          aria-controls="tuner-a4-panel"
+          aria-label={`A4 reference ${a4} Hz`}
+          onClick={() => setA4Open((o) => !o)}
+        >
+          A4 {a4} Hz <span class="tuner-ref-chevron" aria-hidden="true">{a4Open ? '▾' : '▴'}</span>
+        </button>
       </div>
     </section>
   );
@@ -172,28 +154,15 @@ const STATUS: Record<ListenStatus, string> = {
   paused: 'Paused',
 };
 
-/** Presets grouped by instrument, in list order. */
-function presetGroups(): [string, TunerPreset[]][] {
-  const groups = new Map<string, TunerPreset[]>();
-  for (const p of PRESETS) groups.set(p.instrument, [...(groups.get(p.instrument) ?? []), p]);
-  return [...groups];
-}
-
 /** Note, cents, frequency and gauge. The gauge is the swappable part (needle now, strobe later). */
 function Display({ reading, status }: { reading: TunerReading | null; status: string }) {
   const r = reading;
   const flat = r !== null && r.cents < 0;
-  const hint = r?.string && Math.abs(r.cents) > 50 ? (flat ? ' · tune up' : ' · tune down') : '';
   const cls = ['tuner-display', r && !r.live && 'held', r?.inTune && 'in-tune'].filter(Boolean).join(' ');
-  const announce = r
-    ? `${r.string ? `String ${r.string.string.number}, ` : ''}${r.name}${r.octave}, ${
-        r.inTune ? 'in tune' : flat ? 'flat' : 'sharp'
-      }`
-    : '';
+  const announce = r ? `${r.name}${r.octave}, ${r.inTune ? 'in tune' : flat ? 'flat' : 'sharp'}` : '';
   return (
     <div class={cls}>
       <Needle cents={r ? r.cents : null} inTune={r?.inTune ?? false} live={r?.live ?? true} />
-      <p class="tuner-caption">{r?.string ? `String ${r.string.string.number}` : ' '}</p>
       <p class="tuner-note" data-testid="tuner-note">
         {r ? (
           <>
@@ -205,41 +174,17 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
           '–'
         )}
       </p>
-      <p class="tuner-cents" data-testid="tuner-cents">
-        {r ? `${formatCents(r.cents)}${hint}` : ' '}
-      </p>
-      <p class="tuner-freq">
-        {r ? (r.string ? `Hearing ${r.heard} · ${formatHz(r.frequency)}` : formatHz(r.frequency)) : status || ' '}
-      </p>
+      <div class="tuner-readout">
+        <p class="tuner-cents" data-testid="tuner-cents">
+          {r ? formatCents(r.cents) : ' '}
+        </p>
+        <p class="tuner-freq">
+          {r ? formatHz(r.frequency) : status || ' '}
+        </p>
+      </div>
       <p class="visually-hidden" aria-live="polite">
         {announce}
       </p>
     </div>
-  );
-}
-
-/** The preset's strings, nearest one highlighted with its cents offset (#21). */
-function Strings({ preset, reading }: { preset: TunerPreset; reading: TunerReading | null }) {
-  if (!preset.strings.length) return <p class="tuner-strings-hint">Chromatic: shows the nearest note</p>;
-  const active = reading?.string?.index ?? -1;
-  return (
-    <ol class="tuner-strings" aria-label={`${preset.instrument} strings, ${preset.tuning}`}>
-      {preset.strings.map((s, i) => {
-        const name = s.note.replace(/\d+$/, '').replace('#', '♯').replace('b', '♭');
-        const isActive = i === active;
-        const cls = ['tuner-string', isActive && 'active', isActive && reading?.inTune && 'in-tune']
-          .filter(Boolean)
-          .join(' ');
-        return (
-          <li key={s.number} class={cls} aria-label={`String ${s.number}, ${s.note}`} aria-current={isActive ? 'true' : undefined}>
-            <span class="tuner-string-note">
-              {name}
-              <span class="tuner-octave">{s.note.match(/\d+$/)?.[0]}</span>
-            </span>
-            <span class="tuner-string-sub">{isActive && reading ? formatCents(reading.cents) : s.number}</span>
-          </li>
-        );
-      })}
-    </ol>
   );
 }
