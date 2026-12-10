@@ -183,12 +183,7 @@ export function Metronome() {
   const signature = TIME_SIGNATURES.find((s) => s.value === beatsPerBar)?.label ?? `${beatsPerBar}/4`;
 
   return (
-    <section class="screen metronome" aria-labelledby="metronome-title">
-      <header class="screen-head">
-        <h1 class="screen-title" id="metronome-title">
-          Metronome
-        </h1>
-      </header>
+    <section class="screen metronome">
       <AudioPrompt />
       <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Start to play again.' : null} />
 

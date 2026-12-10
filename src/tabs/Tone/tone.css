@@ -1,6 +1,8 @@
 /* Tone tab (M5). Layout and tokens come from src/styles.css; scoped under .tone. */
 
-.tone-mode { flex: 1 1 0; min-width: 0; max-width: 300px; }
+.tone-top { display: flex; align-items: center; gap: var(--space-2); }
+.tone-back { flex: none; min-width: 44px; padding: 0; font-size: var(--text-lg); }
+.tone-mode { flex: 1 1 0; min-width: 0; }
 .tone-mode .segment { min-height: 34px; padding: 0; font-size: var(--text-sm); }
 
 .tone-readout { text-align: center; }

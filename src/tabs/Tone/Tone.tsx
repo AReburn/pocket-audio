@@ -4,6 +4,7 @@ import { useStopOnInterruption } from '../../audio/interruptions';
 import { formatNote, frequencyToNote, midiOctave, noteToFrequency, NOTE_NAMES, pitchClass } from '../../dsp/notes';
 import { useSetting } from '../../state/settings';
 import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
+import { navigate } from '../index';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { ToneEngine } from './engine';
 import {
@@ -197,11 +198,11 @@ export function Tone() {
   }
 
   return (
-    <section class="screen tone" aria-labelledby="tone-title">
-      <header class="screen-head">
-        <h1 class="screen-title" id="tone-title">
-          Tone
-        </h1>
+    <section class="screen tone">
+      <div class="tone-top">
+        <button type="button" class="button tone-back" aria-label="Back to Analyzer" onClick={() => navigate('analyzer')}>
+          ‹
+        </button>
         <Segmented
           class="tone-mode"
           label="Signal"
@@ -210,7 +211,7 @@ export function Tone() {
           value={signal === 'tone' ? (mode === 'drone' ? 'drone' : entry) : signal}
           onChange={changeView}
         />
-      </header>
+      </div>
       <AudioPrompt />
       <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Play to play again.' : null} />
 

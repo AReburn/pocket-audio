@@ -230,7 +230,9 @@ test('leaving the tab silences a sweep and noise', async ({ page }) => {
     await page.getByRole('tab', { name: 'Tuner' }).click();
     await expect(page.getByRole('tab', { name: 'Tuner' })).toHaveAttribute('aria-selected', 'true');
     await expect.poll(async () => (await level(page)).rms).toBeLessThan(1e-4);
-    await page.getByRole('tab', { name: 'Tone' }).click();
+    await page.getByRole('tab', { name: 'Analyzer' }).click();
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Tone generator' }).click();
     await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
     // The new Tone mount has a fresh bus, so tap it again.
     await page.evaluate(() => {

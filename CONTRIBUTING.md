@@ -49,4 +49,9 @@ so nothing keeps running in a hidden tab — the metronome included (deliberate 
 - Keep the screen awake while running with `useWakeLock(running)`; it is released on stop and when the tab is left.
 - Handle interruptions (calls, Siri, screen lock): sound tabs stop with `useStopOnInterruption`, listening tabs pause with `listenStatus` (see `src/audio/interruptions.ts`).
 - Keep values that should survive a tab switch or restart in the settings store (`useSetting('metronome.bpm')`).
+- Register the tab in `src/tabs/index.ts`. Tabs other than the Metronome are lazy-loaded (`lazyTab`), so each
+  gets its own chunk. A page with `parent` and no `icon` (the tone generator) is left out of the tab bar and keeps
+  its parent tab selected; link to it with `navigate(id)`.
+- There is no visible page title: the shell renders a visually hidden `<h1>` from the tab's label, so spend the
+  screen on controls.
 - Use the shared controls from `src/ui` (`Stepper`, `Slider`, `Segmented`, `useCanvas`, `AudioPrompt`, `MicNotice`).
