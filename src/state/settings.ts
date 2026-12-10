@@ -35,6 +35,12 @@ export interface Settings {
     mode: 'tone' | 'drone';
     /** Drone root (MIDI, C1–B6), optional pure fifth and octave above it, and timbre (filtered saw or sine). */
     drone: { root: number; fifth: boolean; octave: boolean; timbre: 'warm' | 'sine' };
+    /** What the tab plays: a tone (or drone, see `mode`), a log frequency sweep or noise. */
+    signal: 'tone' | 'sweep' | 'noise';
+    /** Log sweep from `from` to `to` (Hz, either direction) over `seconds`, optionally repeating. */
+    sweep: { from: number; to: number; seconds: number; loop: boolean };
+    /** Noise colour. */
+    noise: 'white' | 'pink';
   };
   /** Spectrum resolution (bands per octave: 3, 6, 12 or 24) and whether the peak-hold trace is shown. */
   analyzer: { bandsPerOctave: number; peakHold: boolean };
@@ -53,6 +59,9 @@ export const DEFAULT_SETTINGS: Settings = {
     cents: 0,
     mode: 'tone',
     drone: { root: 55, fifth: true, octave: false, timbre: 'warm' }, // G3: banjo-friendly
+    signal: 'tone',
+    sweep: { from: 20, to: 20_000, seconds: 10, loop: false },
+    noise: 'pink',
   },
   analyzer: { bandsPerOctave: 12, peakHold: true },
 };
@@ -112,6 +121,11 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'tone.mode': (v) => v === 'tone' || v === 'drone',
   'tone.drone.root': intInRange(24, 95),
   'tone.drone.timbre': (v) => v === 'warm' || v === 'sine',
+  'tone.signal': (v) => v === 'tone' || v === 'sweep' || v === 'noise',
+  'tone.sweep.from': inRange(20, 20_000),
+  'tone.sweep.to': inRange(20, 20_000),
+  'tone.sweep.seconds': inRange(1, 120),
+  'tone.noise': (v) => v === 'white' || v === 'pink',
   'analyzer.bandsPerOctave': (v) => v === 3 || v === 6 || v === 12 || v === 24,
 };
 

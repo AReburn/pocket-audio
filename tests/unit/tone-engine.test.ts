@@ -4,6 +4,8 @@ import {
   DRONE_GLIDE,
   droneCutoff,
   droneSpec,
+  noiseSpec,
+  sweepSpec,
   TONE_GLIDE,
   toneSpec,
   volumeToGain,
@@ -155,5 +157,125 @@ describe('ToneEngine drone', () => {
     expect(ctx.oscillators).toHaveLength(7);
     expect(ctx.oscillators.slice(4).map((o) => o.type)).toEqual(['sine', 'sine', 'sine']);
     expect(ctx.oscillators.slice(1, 4).every((o) => o.stoppedAt !== null)).toBe(true);
+  });
+});
+
+describe('ToneEngine sweep', () => {
+  const opts = { from: 20, to: 20_000, seconds: 10, loop: false };
+  const sweepAt = (sweep: typeof opts): EngineSpec => ({ gain: volumeToGain(0.5), source: sweepSpec(sweep) });
+
+  it('schedules an exponential ramp on the audio clock through the master gain', () => {
+    const { ctx, master } = setup(sweepAt(opts));
+    ctx.currentTime = 0;
+    expect(ctx.oscillators).toHaveLength(1);
+    const osc = ctx.oscillators[0]!;
+    expect(osc.type).toBe('sine');
+    expect(osc.frequency.events).toEqual([
+      { kind: 'set', value: 20, time: 0 },
+      { kind: 'exp', value: 20_000, time: 10 },
+    ]);
+    expect(reaches(osc, ctx.destination)).toBe(true);
+    expect(master.outputs).toEqual([ctx.destination]);
+  });
+
+  it('reports the frequency from the audio clock and ends a one-shot sweep with a fade', () => {
+    const { ctx, engine } = setup(sweepAt(opts));
+    const sourceFade = ctx.gains[1]!;
+    expect(sourceFade.gain.events.at(-1)).toMatchObject({ kind: 'target', value: 0, time: 10 });
+    ctx.currentTime = 5;
+    expect(engine.sweepPosition()!.hz).toBeCloseTo(Math.sqrt(20 * 20_000));
+    expect(engine.sweepPosition()!.done).toBe(false);
+    ctx.currentTime = 10.5;
+    expect(engine.sweepPosition()!.done).toBe(true);
+  });
+
+  it('keeps a looping sweep scheduled ahead and tops it up on a timer', () => {
+    vi.useFakeTimers();
+    const { ctx, engine } = setup(sweepAt({ ...opts, seconds: 4, loop: true }));
+    const osc = ctx.oscillators[0]!;
+    const ramps = () => osc.frequency.events.filter((e) => e.kind === 'exp').length;
+    expect(ramps()).toBe(6); // passes starting at 0, 4, ..., 20 (the 20 s horizon)
+    ctx.currentTime = 16;
+    vi.advanceTimersByTime(2000);
+    expect(ramps()).toBe(10);
+    expect(osc.frequency.events.filter((e) => e.kind === 'exp').map((e) => e.time).slice(0, 3)).toEqual([4, 8, 12]);
+    expect(ctx.gains[1]!.gain.events.every((e) => e.value !== 0 || e.time === 0)).toBe(true); // looping never fades out
+    engine.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(ramps()).toBe(10); // the timer is gone
+  });
+
+  it('restarts in place when the sweep changes, without building new nodes', () => {
+    const { ctx, engine } = setup(sweepAt(opts));
+    ctx.currentTime = 3;
+    engine.update(sweepAt({ ...opts, from: 100, to: 1000, seconds: 5 }));
+    expect(ctx.oscillators).toHaveLength(1);
+    const osc = ctx.oscillators[0]!;
+    expect(osc.frequency.cancelledFrom).toEqual([3]);
+    expect(osc.frequency.events.filter((e) => e.time >= 3)).toEqual([
+      { kind: 'set', value: 100, time: 3 },
+      { kind: 'exp', value: 1000, time: 8 },
+    ]);
+    expect(engine.sweepPosition()).toMatchObject({ elapsed: 0, done: false });
+    // An unchanged spec leaves the running sweep alone.
+    ctx.currentTime = 4;
+    engine.update(sweepAt({ ...opts, from: 100, to: 1000, seconds: 5 }));
+    expect(osc.frequency.cancelledFrom).toEqual([3]);
+  });
+
+  it('crossfades to and from other sources and releases its oscillator on stop', () => {
+    const { ctx, engine } = setup(sweepAt(opts));
+    const sweepOsc = ctx.oscillators[0]!;
+    engine.update(tone('sine', 440));
+    expect(sweepOsc.stoppedAt).not.toBeNull();
+    expect(ctx.oscillators).toHaveLength(2);
+    expect(engine.sweepPosition()).toBeNull();
+    sweepOsc.end();
+    expect(sweepOsc.disconnected).toBe(true);
+  });
+});
+
+describe('ToneEngine noise', () => {
+  const noiseAt = (color: 'white' | 'pink', volume = 0.5): EngineSpec => ({ gain: volumeToGain(volume), source: noiseSpec(color) });
+
+  it('loops one generated buffer through the master gain', () => {
+    const { ctx, master } = setup(noiseAt('pink'));
+    expect(ctx.oscillators).toHaveLength(0);
+    expect(ctx.bufferSources).toHaveLength(1);
+    const node = ctx.bufferSources[0]!;
+    expect(node.loop).toBe(true);
+    expect(node.startedAt).toBe(0);
+    expect(node.buffer!.data.some((v) => v !== 0)).toBe(true);
+    expect(reaches(node, ctx.destination)).toBe(true);
+    expect(master.outputs).toEqual([ctx.destination]);
+  });
+
+  it('generates each colour once per context, even across restarts and crossfades', () => {
+    const { ctx, engine } = setup(noiseAt('pink'));
+    expect(ctx.buffers).toHaveLength(1);
+    engine.update(noiseAt('white'));
+    expect(ctx.buffers).toHaveLength(2);
+    engine.update(noiseAt('pink'));
+    expect(ctx.buffers).toHaveLength(2);
+    expect(ctx.bufferSources).toHaveLength(3);
+    expect(ctx.bufferSources[0]!.buffer).toBe(ctx.bufferSources[2]!.buffer);
+    expect(ctx.bufferSources[0]!.stoppedAt).not.toBeNull();
+    engine.stop();
+    new ToneEngine(ctx.asContext, ctx.asDestination, noiseAt('white')).stop();
+    expect(ctx.buffers).toHaveLength(2);
+  });
+
+  it('follows volume in place and fades out on stop', () => {
+    const { ctx, engine, master } = setup(noiseAt('white'));
+    ctx.currentTime = 1;
+    engine.update(noiseAt('white', 1));
+    expect(ctx.bufferSources).toHaveLength(1);
+    expect(master.gain.settled).toBeCloseTo(volumeToGain(1));
+    engine.stop();
+    const node = ctx.bufferSources[0]!;
+    expect(node.stoppedAt).toBeGreaterThan(1);
+    expect(master.gain.settled).toBe(0);
+    node.end();
+    expect(node.disconnected).toBe(true);
   });
 });
