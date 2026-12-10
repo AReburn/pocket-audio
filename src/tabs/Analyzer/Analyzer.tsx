@@ -13,6 +13,12 @@
  * pauses (blank, "Paused") and carries on by itself; if the mic track ends it
  * drops to stopped. See src/audio/interruptions.ts.
  *
+ * Freeze (#31): holds the whole display (graph, readouts, meter) while the
+ * microphone stays open, so unfreezing is instant and doesn't prompt or
+ * restart anything; the analyser just isn't read until then. The frozen frame
+ * can be saved as a PNG (see capture.ts); it is rendered as soon as the frame
+ * freezes, so the tap on "Save image" can open the share sheet immediately.
+ *
  * The canvas loop reads the analyser once per frame; readouts are signals
  * updated ~10×/s, bound straight into the JSX, so the component itself does
  * not re-render while running.
@@ -31,6 +37,7 @@ import { useSetting } from '../../state/settings';
 import { AudioPrompt, MicNotice, Segmented, StatusNote, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
 import { TIME_STEPS_MS, RANGE_STEPS } from '../../dsp/scope';
+import { browserSaveEnv, canvasToBlob, captureFilename, renderCapture, saveImage, type CaptureInfo } from './capture';
 import { formatDb, formatDbAbove, formatHz, formatHzShort, formatMs, formatNoteReading, formatRange } from './format';
 import { ScopeGrid, drawScope } from './scopeView';
 import { GridCache, drawSpectrum, plotArea, type SpectrumOverlay } from './spectrumView';
@@ -93,6 +100,8 @@ export function Analyzer() {
   const [view, setView] = useSetting('analyzer.view');
   const [listening, setListening] = useState(false);
   const [cursorHz, setCursorHz] = useState<number | null>(null);
+  const [frozen, setFrozen] = useState(false);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
   const scope = useTabScope();
   const mic = useMic(listening);
   const run = listenStatus(listening, mic, useAudioState());
@@ -188,7 +197,7 @@ export function Analyzer() {
 
   const canvas = useCanvas(
     (frame) => {
-      engine.update(frame.dt);
+      if (!frozen) engine.update(frame.dt);
       const c = viewState.cursorHz;
       viewState.cursorDb = c === null ? 0 : levelAtFrequency(engine.levels, engine.bands, c);
       DRAW[view](frame, viewState);
@@ -198,8 +207,71 @@ export function Analyzer() {
         publish();
       }
     },
-    { animate: live },
+    { animate: live && !frozen },
   );
+
+  // Freeze only makes sense while listening: stopping, or an interruption, ends it.
+  useEffect(() => {
+    if (!live) setFrozen(false);
+  }, [live]);
+
+  // The PNG of the frozen frame, rendered as soon as the frame freezes (and again when the cursor,
+  // view or peak-hold trace changes). Save then has the blob ready and can call share() inside the tap.
+  const frozenAt = useRef(new Date());
+  const image = useRef<{ blob: Blob | null; pending: Promise<Blob | null> | null }>({ blob: null, pending: null });
+  useEffect(() => {
+    image.current = { blob: null, pending: null };
+    setSaveNote(null);
+    const el = canvas.current;
+    if (!frozen || !el) return;
+    publish(); // the text signals match the frozen frame
+    const rect = el.getBoundingClientRect();
+    const info: CaptureInfo = {
+      title: `Pocket Audio · ${view === 'scope' ? 'Scope' : 'Spectrum'}`,
+      when: frozenAt.current,
+      lines: captureLines(),
+    };
+    const state: ViewState = { ...viewState, grid: new GridCache(), scopeGrid: new ScopeGrid() };
+    const cur = image.current;
+    let ok = true;
+    cur.pending = canvasToBlob(renderCapture((frame) => DRAW[view](frame, state), rect.width, rect.height, info))
+      .then((blob) => (ok ? (cur.blob = blob) : null))
+      .catch(() => null);
+    return () => {
+      ok = false;
+    };
+  }, [frozen, view, cursorHz, peakHold]);
+
+  /** Readouts for the exported image, taken from what is on screen. */
+  const captureLines = () => {
+    const lines: string[] = [];
+    if (dominantHz.value !== NONE) lines.push(`Dominant frequency: ${dominantHz.value}   ${dominantNote.value} ${dominantCents.value}`.trimEnd());
+    else lines.push('Dominant frequency: none');
+    lines.push(`Level: RMS ${rmsText.value} · Peak ${peakText.value}`);
+    if (view === 'scope') lines.push(`Scope: ${cursorText.value}`);
+    else {
+      if (cursorHz !== null) lines.push(`Cursor: ${cursorText.value}`);
+      lines.push(`Bands: 1/${bandsPerOctave} octave${peakHold ? ', peak hold' : ''}`);
+    }
+    return lines;
+  };
+
+  const toggleFreeze = () => {
+    if (!frozen) frozenAt.current = new Date();
+    setFrozen(!frozen);
+  };
+
+  const save = () => {
+    const name = captureFilename(view, frozenAt.current);
+    const { blob, pending } = image.current;
+    const finish = (b: Blob | null) => {
+      if (!b) return setSaveNote("Couldn't make the image.");
+      void saveImage(b, name, browserSaveEnv()).then((r) => setSaveNote(r === 'downloaded' ? 'Image downloaded.' : null));
+    };
+    // With the blob ready, saveImage starts the share sheet synchronously inside this tap.
+    if (blob) finish(blob);
+    else void (pending ?? Promise.resolve(null)).then(finish);
+  };
 
   const toggle = () => {
     if (run !== 'off') return setListening(false);
@@ -263,7 +335,7 @@ export function Analyzer() {
       </header>
 
       <AudioPrompt />
-      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
+      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : saveNote} />
       {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
 
       <div class="an-readout">
@@ -287,7 +359,7 @@ export function Analyzer() {
       <div>
         <canvas
           ref={canvas}
-          class="an-graph"
+          class={`an-graph${frozen ? ' frozen' : ''}`}
           role="img"
           tabIndex={view === 'spectrum' ? 0 : undefined}
           aria-label={GRAPH_LABELS[view]}
@@ -328,9 +400,30 @@ export function Analyzer() {
         <p class="an-caption">Relative to digital full scale, not a calibrated sound level (SPL).</p>
       </div>
 
+      <div class="an-actions">
+        <button
+          type="button"
+          class="toggle-button an-freeze"
+          aria-pressed={frozen}
+          disabled={!live && !frozen}
+          onClick={toggleFreeze}
+        >
+          Freeze
+        </button>
+        <button type="button" class="button an-save" disabled={!frozen} onClick={save}>
+          Save image
+        </button>
+      </div>
+
       {view === 'spectrum' && (
         <div class="an-controls">
-          <Segmented label="Resolution (octave)" options={RESOLUTIONS} value={bandsPerOctave} onChange={setBandsPerOctave} />
+          <Segmented
+            label="Resolution (octave)"
+            options={RESOLUTIONS}
+            value={bandsPerOctave}
+            onChange={setBandsPerOctave}
+            disabled={frozen}
+          />
           <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
             Peak hold
           </button>

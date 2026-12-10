@@ -14,6 +14,12 @@
   touch-action: pan-y;
 }
 
+.an-graph.frozen { border-color: var(--accent); }
+
+/* Freeze and Save image, side by side under the graph. */
+.an-actions { display: flex; gap: var(--space-3); }
+.an-actions > * { flex: 1; min-width: 0; }
+
 .an-controls {
   display: flex;
   align-items: flex-end;
