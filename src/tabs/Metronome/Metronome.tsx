@@ -15,6 +15,9 @@
  * indicator, so you can keep counting. While the speed trainer ramps, the
  * label under the tempo shows the tempo currently playing.
  *
+ * Presets (#16): named setups saved in the settings store and recalled from
+ * the "More" section (`Presets.tsx`).
+ *
  * Tap tempo (#13): taps are timestamped on pointerdown (keyboard: click) and
  * averaged by `tapTempo`; the result is rounded to a whole BPM.
  */
@@ -27,6 +30,7 @@ import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
 import { getSetting, useSetting } from '../../state/settings';
 import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
+import { Presets } from './Presets';
 import { Trainers } from './Trainers';
 import { createClickPlayer, voiceFor, type ClickPlayer } from './sounds';
 import './metronome.css';
@@ -313,7 +317,8 @@ export function Metronome() {
       </div>
 
       {moreOpen && (
-        <div id="metronome-more" class="more" role="region" aria-label="More: trainers">
+        <div id="metronome-more" class="more" role="region" aria-label="More: presets and trainers">
+          <Presets />
           <Trainers />
         </div>
       )}

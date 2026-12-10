@@ -177,3 +177,101 @@ test('speed trainer: adds BPM every N bars up to the target, and shows the tempo
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.locator('.bpm-unit')).toHaveText('BPM');
 });
+
+test('presets: save the setup with a name, recall it, delete it, and keep them across a reload', async ({ page }) => {
+  const tempo = page.getByRole('spinbutton', { name: 'Tempo' });
+  const name = page.getByRole('textbox', { name: 'Preset name' });
+  await page.getByRole('button', { name: /^More/ }).click();
+  await expect(page.getByText('No presets yet.')).toBeVisible();
+
+  // Set up a song: 6/8, 140 BPM, triplets, beat 2 muted.
+  await page.getByRole('radio', { name: '6/8' }).click();
+  await page.getByRole('radio', { name: '3 per beat, triplets' }).click();
+  await page.getByRole('button', { name: 'Mute beat 2' }).click();
+  await page.getByRole('slider', { name: 'Tempo' }).focus();
+  await page.keyboard.press('Home'); // 20
+  for (let i = 0; i < 12; i++) await page.keyboard.press('PageUp'); // +10 each
+  await expect(tempo).toHaveAttribute('aria-valuenow', '140');
+  await page.getByRole('switch', { name: 'Gap trainer' }).click();
+
+  await name.fill('Jig  practice');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved “Jig practice”.');
+  await expect(name).toHaveValue('');
+  const jig = page.getByRole('button', { name: /^Recall Jig practice/ });
+  await expect(jig).toHaveAccessibleName('Recall Jig practice, 140 BPM · 6/8 · 3 per beat · 1 muted · gap 2+1');
+  await expect(jig).toHaveAttribute('aria-current', 'true'); // it matches the current setup
+
+  // An unnamed save is named after tempo and meter.
+  await page.getByRole('radio', { name: '4/4' }).click();
+  await page.getByRole('radio', { name: '1 per beat' }).click();
+  await page.getByRole('button', { name: 'Mute beat 2' }).click(); // unmute
+  await page.getByRole('switch', { name: 'Gap trainer' }).click(); // off
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Recall 140 BPM 4\/4/ })).toBeVisible();
+  await expect(jig).not.toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.preset')).toHaveCount(2);
+
+  // Change things, then recall the first preset: everything it stored comes back.
+  await page.getByRole('button', { name: 'Increase Tempo' }).click();
+  await page.getByRole('radio', { name: '2/4' }).click();
+  await jig.click();
+  await expect(tempo).toHaveAttribute('aria-valuenow', '140');
+  await expect(page.getByRole('radio', { name: '6/8' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: '3 per beat, triplets' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Mute beat 2' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('switch', { name: 'Gap trainer' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.beat-dot')).toHaveCount(6);
+
+  // Saving under an existing name updates it instead of adding another.
+  await page.getByRole('button', { name: 'Decrease Tempo' }).click();
+  await name.fill('jig PRACTICE');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Updated' })).toHaveText('Updated “Jig practice”.');
+  await expect(page.locator('.preset')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /^Recall Jig practice, 139 BPM/ })).toBeVisible();
+
+  // Persisted.
+  await page.reload();
+  await page.getByRole('button', { name: /^More/ }).click();
+  await expect(page.locator('.preset')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /^Recall Jig practice, 139 BPM/ })).toBeVisible();
+
+  // Delete.
+  await page.getByRole('button', { name: 'Delete Jig practice' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Deleted' })).toHaveText('Deleted “Jig practice”.');
+  await expect(page.locator('.preset')).toHaveCount(1);
+  await page.reload();
+  await page.getByRole('button', { name: /^More/ }).click();
+  await expect(page.locator('.preset')).toHaveCount(1);
+  await page.getByRole('button', { name: /^Delete 140 BPM 4\/4/ }).click();
+  await expect(page.getByText('No presets yet.')).toBeVisible();
+});
+
+test('recalling a preset while playing changes the clicks live', async ({ page }) => {
+  await page.evaluate(() => {
+    const preset = {
+      id: 'fast',
+      name: 'Fast two',
+      bpm: 300,
+      beatsPerBar: 2,
+      subdivisions: 1,
+      mutedBeats: [],
+      gap: { enabled: false, play: 2, mute: 1 },
+      speed: { enabled: false, step: 5, bars: 4, target: 160 },
+    };
+    localStorage.setItem('pocket-audio:settings', JSON.stringify({ version: 1, settings: { metronome: { presets: [preset] } } }));
+  });
+  await page.reload();
+  await recordClicks(page);
+  await page.getByRole('button', { name: 'Start' }).click(); // 100 BPM
+  await expect.poll(async () => (await clicks(page)).length, { timeout: 8_000 }).toBeGreaterThanOrEqual(2);
+  await page.getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('button', { name: /^Recall Fast two/ }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Tempo' })).toHaveAttribute('aria-valuenow', '300');
+  await expect.poll(async () => (await clicks(page)).length, { timeout: 8_000 }).toBeGreaterThanOrEqual(8);
+  const c = await clicks(page);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  const tail = diffs(c.slice(-4));
+  tail.forEach((d) => expect(d).toBeCloseTo(0.2, 2));
+});
