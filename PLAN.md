@@ -105,5 +105,5 @@ This list collects the "Needs device check" items from the M2–M6 pull requests
 - [ ] VoiceOver announces "Stopped because audio was interrupted" / "Paused…" when they appear, and the Tuner's note changes politely
 - [ ] Dynamic Type: at Settings → Accessibility → Larger Text, one and two steps up (about 112–130%), text grows, nothing overlaps or is cut off, and tabs scroll instead of breaking; check the largest standard size too
 - [ ] Reduce Motion on: beat dots light without the pulse, the needle and level meter jump without easing, and nothing else animates
-- [ ] Pinch zoom works (the viewport no longer disables it) without breaking slider or graph drags
+- [ ] Pinch and double-tap zoom are disabled and the page doesn't scroll or bounce; sliders, steppers and the graph cursor still work (#47)
 - [ ] Increase Contrast / Smart Invert: still readable (not a WCAG requirement; note anything broken)
