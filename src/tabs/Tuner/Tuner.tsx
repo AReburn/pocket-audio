@@ -10,9 +10,10 @@ import { listenStatus, pausedMessage, type ListenStatus } from '../../audio/inte
 import { useMic } from '../../audio/mic';
 import { startPitchDetector, type PitchDetector, type PitchDetectorMode } from '../../audio/worklets/pitchDetector';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, MicNotice, StatusNote, Stepper } from '../../ui';
+import { AudioPrompt, MicNotice, Segmented, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { Needle } from './Needle';
+import { Strobe } from './Strobe';
 import { PRESETS, presetById, type TunerPreset } from './presets';
 import { formatCents, formatHz, toReading, type TunerReading } from './reading';
 import { PitchTracker, type TrackedPitch } from './tracker';
@@ -26,6 +27,7 @@ export function Tuner() {
   const scope = useTabScope();
   const [a4, setA4] = useSetting('a4');
   const [presetId, setPresetId] = useSetting('tuner.preset');
+  const [view, setView] = useSetting('tuner.view');
   const preset = presetById(presetId);
   const [listening, setListening] = useState(false);
   const mic = useMic(listening);
@@ -87,6 +89,17 @@ export function Tuner() {
         <h1 class="screen-title" id="tuner-title">
           Tuner
         </h1>
+        <Segmented
+          class="tuner-view"
+          label="Tuner display"
+          hideLabel
+          options={[
+            { value: 'needle', label: 'Needle' },
+            { value: 'strobe', label: 'Strobe' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
         <span class="screen-aside tuner-ref">A4 = {a4} Hz</span>
       </header>
 
@@ -106,7 +119,7 @@ export function Tuner() {
         </p>
       )}
 
-      <Display reading={reading} status={status} />
+      <Display reading={reading} status={status} view={view} />
       <Strings preset={preset} reading={reading} />
 
       {/* The label says what a tap does (Start/Stop), so no aria-pressed on top of it. */}
@@ -179,12 +192,21 @@ function presetGroups(): [string, TunerPreset[]][] {
   return [...groups];
 }
 
-/** Note, cents, frequency and gauge. The gauge is the swappable part (needle now, strobe later). */
-function Display({ reading, status }: { reading: TunerReading | null; status: string }) {
+/** Note, cents, frequency and gauge. The gauge is the swappable part (needle or strobe, #22). */
+function Display({
+  reading,
+  status,
+  view,
+}: {
+  reading: TunerReading | null;
+  status: string;
+  view: 'needle' | 'strobe';
+}) {
   const r = reading;
   const flat = r !== null && r.cents < 0;
   const hint = r?.string && Math.abs(r.cents) > 50 ? (flat ? ' · tune up' : ' · tune down') : '';
   const cls = ['tuner-display', r && !r.live && 'held', r?.inTune && 'in-tune'].filter(Boolean).join(' ');
+  const gauge = { cents: r ? r.cents : null, inTune: r?.inTune ?? false, live: r?.live ?? true };
   const announce = r
     ? `${r.string ? `String ${r.string.string.number}, ` : ''}${r.name}${r.octave}, ${
         r.inTune ? 'in tune' : flat ? 'flat' : 'sharp'
@@ -192,7 +214,7 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
     : '';
   return (
     <div class={cls}>
-      <Needle cents={r ? r.cents : null} inTune={r?.inTune ?? false} live={r?.live ?? true} />
+      {view === 'strobe' ? <Strobe {...gauge} /> : <Needle {...gauge} />}
       <p class="tuner-caption">{r?.string ? `String ${r.string.string.number}` : ' '}</p>
       <p class="tuner-note" data-testid="tuner-note">
         {r ? (

@@ -18,7 +18,7 @@ export interface Settings {
   /** Concert pitch reference shared by Tuner, Tone and Analyzer, in Hz. */
   a4: number;
   metronome: { bpm: number; beatsPerBar: number; subdivisions: number; accent: boolean; volume: number };
-  tuner: { preset: string };
+  tuner: { preset: string; view: 'needle' | 'strobe' };
   tone: {
     waveform: OscillatorType;
     /** Tone frequency in Hz (the source of truth while `entry` is `'hz'`). */
@@ -43,7 +43,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   a4: 440,
   metronome: { bpm: 100, beatsPerBar: 4, subdivisions: 1, accent: true, volume: 0.8 },
-  tuner: { preset: 'chromatic' },
+  tuner: { preset: 'chromatic', view: 'needle' },
   tone: {
     waveform: 'sine',
     frequency: 440,
@@ -103,6 +103,7 @@ export const VALIDATORS: Partial<Record<SettingPath, (value: unknown) => boolean
   'metronome.beatsPerBar': intInRange(1, 16),
   'metronome.subdivisions': intInRange(1, 8),
   'metronome.volume': inRange(0, 1),
+  'tuner.view': (v) => v === 'needle' || v === 'strobe',
   'tone.waveform': (v) => v === 'sine' || v === 'square' || v === 'triangle' || v === 'sawtooth',
   'tone.frequency': inRange(20, 20_000),
   'tone.gain': inRange(0, 1),

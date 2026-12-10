@@ -167,3 +167,89 @@ test('falls back to the main thread when AudioWorklet is unavailable', async ({ 
   await expect(page.getByTestId('tuner-note')).toHaveText('A4');
   await expect(page.getByTestId('tuner-cents')).toHaveText(/^(0|[+−]1) ¢$/);
 });
+
+test.describe('strobe view (#22)', () => {
+  const strobe = (page: Page) => page.getByTestId('strobe');
+
+  test('toggles between needle and strobe, persists, and describes the error in text', async ({ page }) => {
+    await steadyMic(page, 440 * 2 ** (12 / 1200));
+    await boot(page);
+    await expect(page.getByRole('radio', { name: 'Needle' })).toBeChecked();
+    await expect(page.locator('.needle-gauge')).toBeVisible();
+    await expect(strobe(page)).toHaveCount(0);
+
+    await page.getByRole('radio', { name: 'Strobe' }).click();
+    await expect(strobe(page)).toBeVisible();
+    await expect(page.locator('.needle-gauge')).toHaveCount(0);
+    await expect(strobe(page)).toHaveAttribute('aria-label', 'Strobe display, no note detected');
+
+    await page.getByRole('button', { name: 'Start tuner' }).click();
+    await expect(page.getByTestId('tuner-note')).toHaveText('A4');
+    await expect(strobe(page)).toHaveAttribute('aria-label', /^Strobe display, \+(11|12|13) cents, sharp$/);
+
+    // The whole screen still fits 390×664 with no scrolling.
+    const fits = await page.evaluate(() => {
+      const last = document.querySelector('.tuner-a4')!.getBoundingClientRect().bottom;
+      const tabs = document.querySelector('[role="tablist"]')!.getBoundingClientRect().top;
+      return last <= tabs;
+    });
+    expect(fits).toBe(true);
+
+    await page.reload();
+    await expect(page.getByRole('radio', { name: 'Strobe' })).toBeChecked();
+    await expect(strobe(page)).toBeVisible();
+
+    await page.getByRole('radio', { name: 'Needle' }).click();
+    await page.reload();
+    await expect(page.getByRole('radio', { name: 'Needle' })).toBeChecked();
+    await expect(page.locator('.needle-gauge')).toBeVisible();
+  });
+
+  test('the bands move when off pitch and are still when in tune', async ({ page }) => {
+    await steadyMic(page, 440 * 2 ** (25 / 1200));
+    await boot(page);
+    await page.getByRole('radio', { name: 'Strobe' }).click();
+    await page.getByRole('button', { name: 'Start tuner' }).click();
+    await expect(page.getByTestId('tuner-cents')).toHaveText(/^\+2[3-7] ¢$/);
+
+    const snap = async () => (await strobe(page).screenshot()).toString('base64');
+    await page.waitForTimeout(400);
+    const a = await snap();
+    await page.waitForTimeout(250);
+    expect(await snap()).not.toBe(a);
+
+    await page.evaluate(() => ((window as unknown as Win).__osc!.frequency.value = 440));
+    await expect(page.getByTestId('tuner-cents')).toHaveText(/^(0|[+−]1) ¢$/);
+    await page.waitForTimeout(1500); // let the bands ease to a stop
+    const b = await snap();
+    await page.waitForTimeout(500);
+    expect(await snap()).toBe(b);
+  });
+
+  test('reduced motion: no animation, bands sit at an offset that follows the error', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await steadyMic(page, 440 * 2 ** (25 / 1200));
+    await boot(page);
+    await page.getByRole('radio', { name: 'Strobe' }).click();
+    await page.getByRole('button', { name: 'Start tuner' }).click();
+    await expect(page.getByTestId('tuner-cents')).toHaveText(/^\+2[3-7] ¢$/);
+    await page.waitForTimeout(300);
+    const a = (await strobe(page).screenshot()).toString('base64');
+    await page.waitForTimeout(500);
+    expect((await strobe(page).screenshot()).toString('base64')).toBe(a); // steady, not drifting
+
+    await page.evaluate(() => ((window as unknown as Win).__osc!.frequency.value = 440));
+    await expect(page.getByTestId('tuner-cents')).toHaveText(/^(0|[+−]1) ¢$/);
+    await expect.poll(async () => (await strobe(page).screenshot()).toString('base64')).not.toBe(a); // moved to centre
+  });
+
+  test('releases the mic when the tab is left in strobe mode', async ({ page }) => {
+    await boot(page);
+    await page.getByRole('radio', { name: 'Strobe' }).click();
+    await page.getByRole('button', { name: 'Start tuner' }).click();
+    await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+    await expect.poll(() => micState(page)).toEqual({ tab: 'tuner', micUsers: 1, tracks: ['live'] });
+    await page.getByRole('tab', { name: 'Tone' }).click();
+    await expect.poll(() => micState(page)).toEqual({ tab: 'tone', micUsers: 0, tracks: ['ended'] });
+  });
+});
