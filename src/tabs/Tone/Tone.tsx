@@ -6,6 +6,16 @@ import { useSetting } from '../../state/settings';
 import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { ToneEngine } from './engine';
+import {
+  formatSweepHz,
+  NOISE_LABELS,
+  SWEEP_MAX_HZ,
+  SWEEP_MAX_SEC,
+  SWEEP_MIN_HZ,
+  SWEEP_MIN_SEC,
+  type NoiseColor,
+  type SweepPosition,
+} from './generators';
 import { NumberField } from './NumberField';
 import {
   CENTS_MAX,
@@ -21,9 +31,11 @@ import {
   MAX_HZ,
   MIN_HZ,
   noteEntryHz,
+  noiseSpec,
   noteFromParts,
   OCTAVE_MAX,
   OCTAVE_MIN,
+  sweepSpec,
   toneSpec,
   volumeToGain,
   WAVEFORMS,
@@ -37,12 +49,27 @@ import './tone.css';
  * switches, which cost a row and made the tab scroll on an iPhone. The stored
  * settings are unchanged (`tone.mode` plus `tone.entry`).
  */
-type View = 'hz' | 'note' | 'drone';
+type View = 'hz' | 'note' | 'drone' | 'sweep' | 'noise';
+/**
+ * The test signals (#26) extend the same picker: Hz | Note | Drone are the tone
+ * sources (`tone.signal` = 'tone'), Sweep and Noise are the other two signals.
+ * It stays one header row, so the note and drone screens keep fitting on a phone.
+ */
 const VIEW_OPTIONS = [
   { value: 'hz', label: 'Hz' },
   { value: 'note', label: 'Note' },
   { value: 'drone', label: 'Drone' },
+  { value: 'sweep', label: 'Sweep' },
+  { value: 'noise', label: 'Noise' },
 ] as const;
+
+const NOISE_OPTIONS = [
+  { value: 'white', label: 'White' },
+  { value: 'pink', label: 'Pink' },
+] as const satisfies readonly { value: NoiseColor; label: string }[];
+
+/** How often the sweep readout is refreshed from the audio clock. */
+const SWEEP_POLL_MS = 50;
 
 const TIMBRE_OPTIONS = [
   { value: 'warm', label: 'Warm' },
@@ -64,6 +91,9 @@ export function Tone() {
   const [note, setNote] = useSetting('tone.note');
   const [cents, setCents] = useSetting('tone.cents');
   const [drone, setDrone] = useSetting('tone.drone');
+  const [signal, setSignal] = useSetting('tone.signal');
+  const [sweep, setSweep] = useSetting('tone.sweep');
+  const [noise, setNoise] = useSetting('tone.noise');
   const [playing, setPlaying] = useState(false);
   useWakeLock(playing);
   // Interruptions (#34): stop, never restart by itself; see src/audio/interruptions.ts.
@@ -75,9 +105,16 @@ export function Tone() {
   const spec: EngineSpec = useMemo(
     () => ({
       gain: volumeToGain(volume),
-      source: mode === 'drone' ? droneSpec(drone, a4) : toneSpec(waveform, toneHz),
+      source:
+        signal === 'sweep'
+          ? sweepSpec(sweep)
+          : signal === 'noise'
+            ? noiseSpec(noise)
+            : mode === 'drone'
+              ? droneSpec(drone, a4)
+              : toneSpec(waveform, toneHz),
     }),
-    [volume, mode, drone, a4, waveform, toneHz],
+    [volume, signal, sweep, noise, mode, drone, a4, waveform, toneHz],
   );
 
   // One engine per play; it lives until Stop or until the tab is left (unmount runs the cleanup).
@@ -95,6 +132,21 @@ export function Tone() {
   }, [playing, scope]);
   useEffect(() => engine.current?.update(spec), [spec]);
 
+  // Sweep readout: ask the audio clock where the sweep is; a one-shot sweep stops the tab when it ends.
+  const [position, setPosition] = useState<SweepPosition | null>(null);
+  useEffect(() => {
+    if (!playing || signal !== 'sweep') return;
+    const id = setInterval(() => {
+      const p = engine.current?.sweepPosition() ?? null;
+      setPosition(p);
+      if (p?.done) setPlaying(false);
+    }, SWEEP_POLL_MS);
+    return () => {
+      clearInterval(id);
+      setPosition(null);
+    };
+  }, [playing, signal]);
+
   const toggle = () => {
     if (playing) return setPlaying(false);
     // Start right away while the context resumes. If the browser refuses, show Play again; <AudioPrompt /> offers a retry.
@@ -103,6 +155,8 @@ export function Tone() {
   };
 
   const changeView = (next: View) => {
+    if (next === 'sweep' || next === 'noise') return setSignal(next);
+    setSignal('tone');
     if (next === 'drone') return setMode('drone');
     setMode('tone');
     if (next === entry) return;
@@ -118,9 +172,20 @@ export function Tone() {
 
   const setRoot = (root: number) => setDrone((d) => ({ ...d, root: clampInt(root, DRONE_MIN, DRONE_MAX) }));
 
+  const sweepNow = sweepSpec(sweep);
   let readoutHz: number;
   let readoutNote: string;
-  if (mode === 'drone') {
+  let readoutText: string | null = null;
+  if (signal === 'sweep') {
+    readoutHz = playing && position ? position.hz : sweepNow.from;
+    const range = `${formatSweepHz(sweepNow.from)} → ${formatSweepHz(sweepNow.to)}`;
+    readoutNote =
+      playing && position ? `${range} · ${position.elapsed.toFixed(1)} / ${sweepNow.seconds} s` : `${range} · ${sweepNow.seconds} s`;
+  } else if (signal === 'noise') {
+    readoutHz = 0;
+    readoutText = NOISE_LABELS[noise].label;
+    readoutNote = NOISE_LABELS[noise].note;
+  } else if (mode === 'drone') {
     readoutHz = noteToFrequency(drone.root, a4);
     readoutNote = droneNotes(drone)
       .map((n) => formatNote(n))
@@ -139,10 +204,10 @@ export function Tone() {
         </h1>
         <Segmented
           class="tone-mode"
-          label="Mode"
+          label="Signal"
           hideLabel
           options={VIEW_OPTIONS}
-          value={mode === 'drone' ? 'drone' : entry}
+          value={signal === 'tone' ? (mode === 'drone' ? 'drone' : entry) : signal}
           onChange={changeView}
         />
       </header>
@@ -150,8 +215,16 @@ export function Tone() {
       <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Play to play again.' : null} />
 
       <div class="tone-readout">
-        <div class="tone-hz" data-testid="tone-hz">{formatHz(readoutHz)}</div>
+        <div class="tone-hz" data-testid="tone-hz">{readoutText ?? formatHz(readoutHz)}</div>
         <div class="tone-note" data-testid="tone-note">{readoutNote}</div>
+        {signal === 'sweep' && (
+          <div class="tone-progress" aria-hidden="true">
+            <div
+              class="tone-progress-fill"
+              style={{ width: `${playing && position ? (position.elapsed / sweepNow.seconds) * 100 : 0}%` }}
+            />
+          </div>
+        )}
       </div>
 
       <button type="button" class={`primary-button${playing ? ' running' : ''}`} onClick={toggle}>
@@ -168,7 +241,50 @@ export function Tone() {
         format={(v) => `${Math.round(v * 100)}%`}
       />
 
-      {mode === 'tone' ? (
+      {signal === 'sweep' ? (
+        <>
+          <div class="tone-pair">
+            <NumberField
+              label="From (Hz)"
+              min={SWEEP_MIN_HZ}
+              max={SWEEP_MAX_HZ}
+              value={sweep.from}
+              format={(v) => v.toFixed(2)}
+              onCommit={(from) => setSweep((s) => ({ ...s, from }))}
+            />
+            <NumberField
+              label="To (Hz)"
+              min={SWEEP_MIN_HZ}
+              max={SWEEP_MAX_HZ}
+              value={sweep.to}
+              format={(v) => v.toFixed(2)}
+              onCommit={(to) => setSweep((s) => ({ ...s, to }))}
+            />
+          </div>
+          <div class="tone-pair">
+            <Stepper
+              class="compact"
+              label="Duration"
+              min={SWEEP_MIN_SEC}
+              max={SWEEP_MAX_SEC}
+              largeStep={10}
+              value={sweep.seconds}
+              onChange={(seconds) => setSweep((s) => ({ ...s, seconds }))}
+              format={(v) => `${v} s`}
+            />
+            <button
+              type="button"
+              class="toggle-button"
+              aria-pressed={sweep.loop}
+              onClick={() => setSweep((s) => ({ ...s, loop: !s.loop }))}
+            >
+              Loop
+            </button>
+          </div>
+        </>
+      ) : signal === 'noise' ? (
+        <Segmented label="Colour" options={NOISE_OPTIONS} value={noise} onChange={setNoise} />
+      ) : mode === 'tone' ? (
         <>
           <Segmented label="Waveform" options={WAVEFORMS} value={waveform} onChange={setWaveform} />
           {entry === 'hz' ? (
@@ -273,7 +389,11 @@ export function Tone() {
       )}
 
       <p class="tone-hint">
-        A4 = {a4} Hz (set in Tuner){mode === 'drone' && ' · pure 3:2 fifth'}
+        {signal === 'sweep'
+          ? 'Logarithmic sine sweep · equal time per octave'
+          : signal === 'noise'
+            ? 'White and pink play at the same loudness · looped'
+            : `A4 = ${a4} Hz (set in Tuner)${mode === 'drone' ? ' · pure 3:2 fifth' : ''}`}
       </p>
     </section>
   );

@@ -5,6 +5,7 @@
  */
 import { centsBetween, frequencyToMidi, noteToFrequency } from '../../dsp/notes';
 import { clamp } from '../../ui/range';
+import { clampSweep, type NoiseColor, type SweepOptions } from './generators';
 
 /** Frequency range of the generator in Hz. */
 export const MIN_HZ = 20;
@@ -58,8 +59,7 @@ export interface VoiceSpec {
  * place (gliding to the new values) while `key` stays the same, and crossfades
  * to a freshly built source when `key` changes (e.g. a new waveform or mode).
  *
- * `kind` is the extension point: a future noise or sweep generator (#26) adds
- * its own variant here and a matching source class in `engine.ts`.
+ * `kind` is the extension point: each variant has a matching source class in `engine.ts`.
  */
 export interface OscillatorSourceSpec {
   kind: 'oscillators';
@@ -73,7 +73,20 @@ export interface OscillatorSourceSpec {
   glide: number;
 }
 
-export type SourceSpec = OscillatorSourceSpec;
+/** A log sine sweep (#26). Parameter changes restart the sweep in place, so the key is fixed. */
+export interface SweepSourceSpec extends SweepOptions {
+  kind: 'sweep';
+  key: 'sweep';
+}
+
+/** Looped white or pink noise (#26). */
+export interface NoiseSourceSpec {
+  kind: 'noise';
+  key: `noise:${NoiseColor}`;
+  color: NoiseColor;
+}
+
+export type SourceSpec = OscillatorSourceSpec | SweepSourceSpec | NoiseSourceSpec;
 
 export interface EngineSpec {
   /** Output gain after `volumeToGain`. */
@@ -94,6 +107,14 @@ export function toneSpec(waveform: OscillatorType, frequency: number): Oscillato
     cutoff: null,
     glide: TONE_GLIDE,
   };
+}
+
+export function sweepSpec(sweep: SweepOptions): SweepSourceSpec {
+  return { kind: 'sweep', key: 'sweep', ...clampSweep(sweep) };
+}
+
+export function noiseSpec(color: NoiseColor): NoiseSourceSpec {
+  return { kind: 'noise', key: `noise:${color}`, color };
 }
 
 /** `'440.00 Hz'`; one decimal from 1 kHz up. */
