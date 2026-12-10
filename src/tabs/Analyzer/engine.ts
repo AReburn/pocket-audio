@@ -18,6 +18,8 @@ import {
   type SpectralPeak,
 } from '../../dsp/fft';
 import { measureLevel, toDb, type Level } from '../../dsp/level';
+import { aWeightPowerGains, spectrumLevelDb } from '../../dsp/weighting';
+import { TIME_STEPS_MS, createTriggerResult, findTrigger, pickRange, pickTimeScale } from '../../dsp/scope';
 
 /** 8192 points: 5.9 Hz bins at 48 kHz, a 171 ms window (#28). */
 export const FFT_SIZE = 8192;
@@ -44,6 +46,21 @@ export const DOMINANT_HOLD_MS = 1500;
 /** Floor for the meter readings in dBFS. */
 export const METER_FLOOR_DB = -100;
 
+/** What the scope view draws: where the triggered window starts, how long it is and the auto scales. */
+export interface ScopeFrame {
+  /** First sample of the window (the trigger, or 0 without one). */
+  index: number;
+  /** Samples in the window. */
+  window: number;
+  /** Waveform midpoint, drawn on the centre line. */
+  centre: number;
+  /** Indices into `TIME_STEPS_MS` and `RANGE_STEPS`. */
+  timeStep: number;
+  rangeStep: number;
+  /** A rising zero-crossing was found (otherwise the buffer is drawn free-running). */
+  triggered: boolean;
+}
+
 /** Longest frame step used for decay, so a resumed tab doesn't drop peaks in one jump. */
 const MAX_DT_MS = 100;
 
@@ -64,14 +81,21 @@ export class SpectrumEngine {
   rmsDb = METER_FLOOR_DB;
   peakDb = METER_FLOOR_DB;
   heldPeakDb = METER_FLOOR_DB;
+  /** A-weighted level in dBFS, from the spectrum (#32); not calibrated, see `calibrationDb` in the tab. */
+  dbaDb = METER_FLOOR_DB;
   /** True while an analyser is attached. */
   running = false;
+  /** Latest time-domain frame (`FFT_SIZE` samples) and the scope window within it. */
+  samples = new Float32Array(FFT_SIZE);
+  readonly scope: ScopeFrame = { index: 0, window: 0, centre: 0, timeStep: -1, rangeStep: -1, triggered: false };
 
   private bandsPerOctave = 0;
   private analyser: AnalyserNode | null = null;
   private map: BandMap | null = null;
   private spectrum = new Float32Array(FFT_SIZE / 2);
-  private samples = new Float32Array(FFT_SIZE);
+  private trigger = createTriggerResult();
+  private aGains = new Float32Array(FFT_SIZE / 2);
+  private aGainsKey = '';
   private level: Level = { rms: 0, peak: 0 };
   private found: SpectralPeak = { hz: 0, db: 0 };
   private sinceDominantMs = Infinity;
@@ -119,7 +143,10 @@ export class SpectrumEngine {
     this.peaks.fill(FLOOR_DB);
     this.hasDominant = false;
     this.sinceDominantMs = Infinity;
-    this.rmsDb = this.peakDb = this.heldPeakDb = METER_FLOOR_DB;
+    this.rmsDb = this.peakDb = this.heldPeakDb = this.dbaDb = METER_FLOOR_DB;
+    this.scope.timeStep = this.scope.rangeStep = -1;
+    this.scope.window = 0;
+    this.scope.triggered = false;
   }
 
   /** Read the analyser and update everything. `dtMs` is the time since the previous frame. */
@@ -131,6 +158,7 @@ export class SpectrumEngine {
     const spectrum = this.spectrum;
     analyser.getFloatFrequencyData(spectrum);
     for (let k = 0; k < spectrum.length; k++) spectrum[k]! += BLACKMAN_SINE_CORRECTION_DB;
+    this.dbaDb = spectrumLevelDb(spectrum, this.aGains, METER_FLOOR_DB);
     bandLevels(spectrum, this.map, 'max', this.levels);
     peakHold(this.peaks, this.levels, (PEAK_DECAY_DB_PER_SEC * dt) / 1000, this.peaks);
 
@@ -151,12 +179,37 @@ export class SpectrumEngine {
     this.rmsDb = toDb(this.level.rms, METER_FLOOR_DB);
     this.peakDb = toDb(this.level.peak, METER_FLOOR_DB);
     this.heldPeakDb = Math.max(this.peakDb, this.heldPeakDb - (METER_PEAK_DECAY_DB_PER_SEC * dt) / 1000, METER_FLOOR_DB);
+    this.updateScope(sampleRate);
+  }
+
+  /** Trigger on the time-domain frame and pick the scope's window and vertical range (#30). */
+  private updateScope(sampleRate: number): void {
+    const samples = this.samples;
+    const scope = this.scope;
+    const msToSamples = (ms: number) => Math.round((ms * sampleRate) / 1000);
+    const widest = msToSamples(TIME_STEPS_MS[TIME_STEPS_MS.length - 1]!);
+    // Leave room after the trigger for the widest window (but always search the first half).
+    const limit = Math.max(samples.length >> 1, samples.length - widest);
+    const t = findTrigger(samples, limit, undefined, this.trigger);
+    scope.triggered = t.index >= 0;
+    scope.index = scope.triggered ? t.index : 0;
+    scope.centre = t.centre;
+    scope.timeStep = pickTimeScale((t.period * 1000) / sampleRate, scope.timeStep);
+    scope.rangeStep = pickRange(t.amplitude, scope.rangeStep);
+    scope.window = Math.min(msToSamples(TIME_STEPS_MS[scope.timeStep]!), samples.length - scope.index);
   }
 
   private remap(): void {
     if (!this.analyser) return;
     this.map = mapBands(this.bands, this.analyser.context.sampleRate, this.analyser.fftSize);
     if (this.spectrum.length !== this.analyser.frequencyBinCount) this.spectrum = new Float32Array(this.analyser.frequencyBinCount);
+    // A-weighting per bin, rebuilt only when the sample rate or size changes.
+    const key = `${this.analyser.context.sampleRate}/${this.analyser.frequencyBinCount}`;
+    if (key !== this.aGainsKey) {
+      if (this.aGains.length !== this.analyser.frequencyBinCount) this.aGains = new Float32Array(this.analyser.frequencyBinCount);
+      aWeightPowerGains(this.aGains.length, this.analyser.context.sampleRate, this.aGains);
+      this.aGainsKey = key;
+    }
     if (this.samples.length !== this.analyser.fftSize) this.samples = new Float32Array(this.analyser.fftSize);
   }
 }

@@ -34,3 +34,23 @@ export function formatNoteReading(hz: number, a4: number): { note: string; cents
   const cents = c > 0 ? `+${c} ¢` : c < 0 ? `${MINUS}${-c} ¢` : '0 ¢';
   return { note: formatNote(reading.midi), cents };
 }
+
+/** Milliseconds without trailing zeros: `'0'`, `'0.2'`, `'2.5'`, `'50'`. */
+export function formatMs(ms: number): string {
+  return String(Number(ms.toFixed(2)));
+}
+
+/** A scope range as a fraction of full scale: `'1'`, `'0.5'`, `'0.02'`. */
+export function formatRange(range: number): string {
+  return String(Number(range.toPrecision(2)));
+}
+
+/**
+ * A-weighted level: with a calibration offset (> 0) an estimated sound level `'62.4 dB(A)'`, otherwise the
+ * uncalibrated level relative to full scale `'−38.4 dBFS(A)'`. Levels at the floor read `'< …'`.
+ */
+export function formatLevelA(dbfsA: number, offsetDb: number, floorDbfs: number): string {
+  return offsetDb > 0
+    ? formatDbAbove(dbfsA + offsetDb, floorDbfs + offsetDb, 'dB(A)')
+    : formatDbAbove(dbfsA, floorDbfs, 'dBFS(A)');
+}

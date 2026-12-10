@@ -11,7 +11,7 @@ import { logPosition } from '../../dsp/fft';
 import { MAX_DB, MAX_HZ, MIN_DB, MIN_HZ, type SpectrumEngine } from './engine';
 
 /** Colours from styles.css (canvas can't read CSS variables without a style lookup). */
-const COLORS = {
+export const COLORS = {
   gridMinor: 'rgba(154, 161, 172, 0.12)',
   gridMajor: 'rgba(154, 161, 172, 0.35)',
   label: '#9aa1ac', // --muted: 6.8:1 on --surface
@@ -25,10 +25,10 @@ const COLORS = {
   dominant: '#e8eaed',
 };
 
-const FONT = '11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+export const FONT = '11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
 
 /** Margins around the plot area, in CSS px. dB labels sit inside the plot; frequency labels below it. */
-const PAD = { left: 1, right: 1, top: 1, bottom: 16 };
+export const PAD = { left: 1, right: 1, top: 1, bottom: 16 };
 
 /** Draw bars instead of a line once a band is at least this wide. */
 const MIN_BAR_PX = 6;
@@ -143,24 +143,32 @@ function drawDbLabels(ctx: CanvasRenderingContext2D, width: number, height: numb
   }
 }
 
-/** An offscreen layer, redrawn only when the canvas size or DPR changes. */
-class Layer {
+/**
+ * An offscreen layer, redrawn only when the canvas size, the DPR or `tag`
+ * (any number the render function depends on, e.g. a scale) changes.
+ */
+export class Layer {
   private canvas: HTMLCanvasElement | null = null;
-  private key = '';
+  private w = -1;
+  private h = -1;
+  private d = -1;
+  private t = NaN;
 
-  constructor(private readonly render: (ctx: CanvasRenderingContext2D, width: number, height: number) => void) {}
+  constructor(private readonly render: (ctx: CanvasRenderingContext2D, width: number, height: number, tag: number) => void) {}
 
-  draw(ctx: CanvasRenderingContext2D, width: number, height: number, dpr: number): void {
-    const key = `${width}x${height}@${dpr}`;
-    if (key !== this.key) {
+  draw(ctx: CanvasRenderingContext2D, width: number, height: number, dpr: number, tag = 0): void {
+    if (width !== this.w || height !== this.h || dpr !== this.d || tag !== this.t) {
       this.canvas ??= document.createElement('canvas');
       this.canvas.width = Math.round(width * dpr);
       this.canvas.height = Math.round(height * dpr);
       const g = this.canvas.getContext('2d');
       if (!g) return;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.render(g, width, height);
-      this.key = key;
+      this.render(g, width, height, tag);
+      this.w = width;
+      this.h = height;
+      this.d = dpr;
+      this.t = tag;
     }
     if (this.canvas) ctx.drawImage(this.canvas, 0, 0, width, height);
   }

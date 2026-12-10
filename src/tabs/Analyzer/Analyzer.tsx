@@ -13,13 +13,19 @@
  * pauses (blank, "Paused") and carries on by itself; if the mic track ends it
  * drops to stopped. See src/audio/interruptions.ts.
  *
+ * Freeze (#31): holds the whole display (graph, readouts, meter) while the
+ * microphone stays open, so unfreezing is instant and doesn't prompt or
+ * restart anything; the analyser just isn't read until then. The frozen frame
+ * can be saved as a PNG (see capture.ts); it is rendered as soon as the frame
+ * freezes, so the tap on "Save image" can open the share sheet immediately.
+ *
  * The canvas loop reads the analyser once per frame; readouts are signals
  * updated ~10×/s, bound straight into the JSX, so the component itself does
  * not re-render while running.
  *
- * Views: only the spectrum exists today. `VIEWS` and `DRAW` are keyed by view
- * id so another view (an oscilloscope, #30) can be added without restructuring;
- * the view picker appears once there is more than one.
+ * Views: the spectrum and the oscilloscope (#30), chosen with the view picker
+ * and remembered. `VIEWS` and `DRAW` are keyed by view id. Both views read the
+ * same per-frame engine state, so the readouts and meter work in either.
  */
 import { useSignal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -28,24 +34,37 @@ import { listenStatus, pausedMessage } from '../../audio/interruptions';
 import { useMic } from '../../audio/mic';
 import { levelAtFrequency, logFrequency, logPosition } from '../../dsp/fft';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, MicNotice, Segmented, StatusNote, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
+import { AudioPrompt, MicNotice, Segmented, StatusNote, Stepper, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
-import { formatDb, formatDbAbove, formatHz, formatHzShort, formatNoteReading } from './format';
+import { TIME_STEPS_MS, RANGE_STEPS } from '../../dsp/scope';
+import { browserSaveEnv, canvasToBlob, captureFilename, renderCapture, saveImage, type CaptureInfo } from './capture';
+import { formatDb, formatDbAbove, formatHz, formatHzShort, formatLevelA, formatMs, formatNoteReading, formatRange } from './format';
+import { ScopeGrid, drawScope } from './scopeView';
 import { GridCache, drawSpectrum, plotArea, type SpectrumOverlay } from './spectrumView';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import './Analyzer.css';
 
-type AnalyzerView = 'spectrum';
+type AnalyzerView = 'spectrum' | 'scope';
 
-const VIEWS: readonly SegmentedOption<AnalyzerView>[] = [{ value: 'spectrum', label: 'Spectrum' }];
+const VIEWS: readonly SegmentedOption<AnalyzerView>[] = [
+  { value: 'spectrum', label: 'Spectrum' },
+  { value: 'scope', label: 'Scope' },
+];
 
 interface ViewState extends SpectrumOverlay {
   engine: SpectrumEngine;
   grid: GridCache;
+  scopeGrid: ScopeGrid;
 }
 
 const DRAW: Record<AnalyzerView, (frame: CanvasFrame, s: ViewState) => void> = {
   spectrum: (frame, s) => drawSpectrum(frame, s.engine, s.grid, s),
+  scope: (frame, s) => drawScope(frame, s.engine, s.scopeGrid),
+};
+
+const GRAPH_LABELS: Record<AnalyzerView, string> = {
+  spectrum: 'Spectrum, 20 Hz to 20 kHz on a log scale, −120 to 0 dB. Tap, or use the arrow keys, to read a point.',
+  scope: 'Oscilloscope: the microphone waveform, triggered on a rising zero-crossing. The time and level scales adjust automatically.',
 };
 
 const RESOLUTIONS: readonly SegmentedOption<number>[] = [
@@ -63,6 +82,7 @@ const METER_TICKS = [-60, -40, -20, 0];
 /** Arrow keys move the cursor by 1/24 octave (1/3 octave with Shift). */
 const KEY_STEP_OCTAVES = 1 / 24;
 const NONE = '—';
+const MAX_CALIBRATION_DB = 160;
 
 const meterFraction = (db: number) => clamp((db - METER_MIN_DB) / -METER_MIN_DB, 0, 1);
 
@@ -78,9 +98,15 @@ export function Analyzer() {
   const [a4] = useSetting('a4'); // shared concert pitch; read-only here
   const [bandsPerOctave, setBandsPerOctave] = useSetting('analyzer.bandsPerOctave');
   const [peakHold, setPeakHold] = useSetting('analyzer.peakHold');
-  const [view, setView] = useState<AnalyzerView>('spectrum');
+  const [view, setView] = useSetting('analyzer.view');
+  const [calibrationDb, setCalibrationDb] = useSetting('analyzer.calibrationDb');
   const [listening, setListening] = useState(false);
   const [cursorHz, setCursorHz] = useState<number | null>(null);
+  const [frozen, setFrozen] = useState(false);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [refText, setRefText] = useState('');
+  const [calNote, setCalNote] = useState('');
   const scope = useTabScope();
   const mic = useMic(listening);
   const run = listenStatus(listening, mic, useAudioState());
@@ -90,7 +116,7 @@ export function Analyzer() {
   engine.setBandsPerOctave(bandsPerOctave);
   // Mutable per-frame state, reused so drawing allocates nothing.
   const viewState = useMemo<ViewState>(
-    () => ({ engine, grid: new GridCache(), peakHold, cursorHz: null, cursorDb: 0 }),
+    () => ({ engine, grid: new GridCache(), scopeGrid: new ScopeGrid(), peakHold, cursorHz: null, cursorDb: 0 }),
     [],
   );
   viewState.peakHold = peakHold;
@@ -101,11 +127,14 @@ export function Analyzer() {
   const dominantCents = useSignal('');
   const rmsText = useSignal(NONE);
   const peakText = useSignal(NONE);
+  const dbaText = useSignal(NONE);
   const cursorText = useSignal('');
   const meter = useRef<HTMLDivElement>(null);
   const rmsBar = useRef<HTMLDivElement>(null);
   const peakTick = useRef<HTMLDivElement>(null);
   const lastPublish = useRef(-Infinity);
+  /** When the canvas last drew; the level readouts keep going on a timer if it stops (scrolled out of view). */
+  const lastFrame = useRef(-Infinity);
 
   // Mic → analyser → gain 0 → tab bus: silent, but keeps WebKit pulling the analyser.
   const source = mic.source;
@@ -155,23 +184,30 @@ export function Analyzer() {
     }
     rmsText.value = on ? formatDbAbove(engine.rmsDb, METER_FLOOR_DB, 'dBFS') : NONE;
     peakText.value = on ? formatDbAbove(engine.heldPeakDb, METER_FLOOR_DB, 'dBFS') : NONE;
+    dbaText.value = on ? formatLevelA(engine.dbaDb, calibrationDb, METER_FLOOR_DB) : NONE;
     meter.current?.setAttribute('aria-valuenow', on ? engine.rmsDb.toFixed(1) : String(METER_MIN_DB));
     meter.current?.setAttribute('aria-valuetext', on ? `RMS ${rmsText.value}, peak ${peakText.value}` : 'Off');
     // The bar is a fixed green→red gradient; a cover shrinking from the right reveals it up to the RMS level.
     if (rmsBar.current) rmsBar.current.style.transform = `scaleX(${on ? 1 - meterFraction(engine.rmsDb) : 1})`;
     if (peakTick.current) peakTick.current.style.transform = `translateX(${on ? meterFraction(engine.heldPeakDb) * 100 : 0}%)`;
     const c = viewState.cursorHz;
+    const sc = engine.scope;
     cursorText.value =
-      c === null
-        ? 'Tap the graph to read a frequency and level'
-        : on
-          ? `${formatHzShort(c)} · ${formatDbAbove(viewState.cursorDb, MIN_DB)}`
-          : formatHzShort(c);
+      view === 'scope'
+        ? on && sc.timeStep >= 0
+          ? `${formatMs(TIME_STEPS_MS[sc.timeStep]!)} ms across · ±${formatRange(RANGE_STEPS[sc.rangeStep]!)} full scale · ${sc.triggered ? 'triggered' : 'no trigger'}`
+          : 'Waveform appears when listening'
+        : c === null
+          ? 'Tap the graph to read a frequency and level'
+          : on
+            ? `${formatHzShort(c)} · ${formatDbAbove(viewState.cursorDb, MIN_DB)}`
+            : formatHzShort(c);
   };
 
   const canvas = useCanvas(
     (frame) => {
-      engine.update(frame.dt);
+      lastFrame.current = frame.time;
+      if (!frozen) engine.update(frame.dt);
       const c = viewState.cursorHz;
       viewState.cursorDb = c === null ? 0 : levelAtFrequency(engine.levels, engine.bands, c);
       DRAW[view](frame, viewState);
@@ -181,8 +217,102 @@ export function Analyzer() {
         publish();
       }
     },
-    { animate: live },
+    { animate: live && !frozen },
   );
+
+  // useCanvas pauses its loop while the canvas is scrolled out of view, but the meter and the dB(A) level
+  // sit further down the screen, so keep them updating (without drawing) in that case.
+  const publishRef = useRef(publish);
+  publishRef.current = publish;
+  useEffect(() => {
+    if (!live || frozen) return;
+    let last = performance.now();
+    const id = setInterval(() => {
+      const now = performance.now();
+      if (document.visibilityState !== 'visible' || now - lastFrame.current < 3 * PUBLISH_MS) return last = now;
+      engine.update(now - last);
+      last = now;
+      publishRef.current();
+    }, PUBLISH_MS);
+    return () => clearInterval(id);
+  }, [live, frozen]);
+
+  // Freeze only makes sense while listening: stopping, or an interruption, ends it.
+  useEffect(() => {
+    if (!live) setFrozen(false);
+  }, [live]);
+
+  // The PNG of the frozen frame, rendered as soon as the frame freezes (and again when the cursor,
+  // view or peak-hold trace changes). Save then has the blob ready and can call share() inside the tap.
+  const frozenAt = useRef(new Date());
+  const image = useRef<{ blob: Blob | null; pending: Promise<Blob | null> | null }>({ blob: null, pending: null });
+  useEffect(() => {
+    image.current = { blob: null, pending: null };
+    setSaveNote(null);
+    const el = canvas.current;
+    if (!frozen || !el) return;
+    publish(); // the text signals match the frozen frame
+    const rect = el.getBoundingClientRect();
+    const info: CaptureInfo = {
+      title: `Pocket Audio · ${view === 'scope' ? 'Scope' : 'Spectrum'}`,
+      when: frozenAt.current,
+      lines: captureLines(),
+    };
+    const state: ViewState = { ...viewState, grid: new GridCache(), scopeGrid: new ScopeGrid() };
+    const cur = image.current;
+    let ok = true;
+    cur.pending = canvasToBlob(renderCapture((frame) => DRAW[view](frame, state), rect.width, rect.height, info))
+      .then((blob) => (ok ? (cur.blob = blob) : null))
+      .catch(() => null);
+    return () => {
+      ok = false;
+    };
+  }, [frozen, view, cursorHz, peakHold, calibrationDb]);
+
+  /** Readouts for the exported image, taken from what is on screen. */
+  const captureLines = () => {
+    const lines: string[] = [];
+    if (dominantHz.value !== NONE) lines.push(`Dominant frequency: ${dominantHz.value}   ${dominantNote.value} ${dominantCents.value}`.trimEnd());
+    else lines.push('Dominant frequency: none');
+    lines.push(`Level: RMS ${rmsText.value} · Peak ${peakText.value}`);
+    lines.push(
+      `A-weighted: ${dbaText.value} (${calibrationDb > 0 ? `estimate, offset +${calibrationDb} dB` : 'uncalibrated estimate'})`,
+    );
+    if (view === 'scope') lines.push(`Scope: ${cursorText.value}`);
+    else {
+      if (cursorHz !== null) lines.push(`Cursor: ${cursorText.value}`);
+      lines.push(`Bands: 1/${bandsPerOctave} octave${peakHold ? ', peak hold' : ''}`);
+    }
+    return lines;
+  };
+
+  /** Calibrate against a reference meter: pick the offset that makes the estimate read what it reads. */
+  const matchReference = () => {
+    const ref = Number(refText.trim().replace(',', '.'));
+    if (refText.trim() === '' || !Number.isFinite(ref)) return setCalNote('Enter the level your reference meter shows, in dB(A).');
+    if (!engine.running || engine.dbaDb <= METER_FLOOR_DB) return setCalNote('Start the analyzer with the sound playing, then try again.');
+    const offset = Math.round(ref - engine.dbaDb);
+    if (offset < 1 || offset > MAX_CALIBRATION_DB) return setCalNote(`That reading needs an offset of ${offset} dB, outside 1 to ${MAX_CALIBRATION_DB}.`);
+    setCalibrationDb(offset);
+    setCalNote(`Offset set to +${offset} dB.`);
+  };
+
+  const toggleFreeze = () => {
+    if (!frozen) frozenAt.current = new Date();
+    setFrozen(!frozen);
+  };
+
+  const save = () => {
+    const name = captureFilename(view, frozenAt.current);
+    const { blob, pending } = image.current;
+    const finish = (b: Blob | null) => {
+      if (!b) return setSaveNote("Couldn't make the image.");
+      void saveImage(b, name, browserSaveEnv()).then((r) => setSaveNote(r === 'downloaded' ? 'Image downloaded.' : null));
+    };
+    // With the blob ready, saveImage starts the share sheet synchronously inside this tap.
+    if (blob) finish(blob);
+    else void (pending ?? Promise.resolve(null)).then(finish);
+  };
 
   const toggle = () => {
     if (run !== 'off') return setListening(false);
@@ -200,6 +330,7 @@ export function Analyzer() {
     return logFrequency(clamp((clientX - r.left - p.left) / p.width, 0, 1), MIN_HZ, MAX_HZ);
   };
   const onPointerDown = (e: PointerEvent) => {
+    if (view !== 'spectrum') return;
     const el = e.currentTarget as HTMLCanvasElement;
     const r = el.getBoundingClientRect();
     const p = plotArea(r.width, r.height);
@@ -222,6 +353,7 @@ export function Analyzer() {
     drag.current = null;
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (view !== 'spectrum') return;
     const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (dir) {
       const step = e.shiftKey ? 1 / 3 : KEY_STEP_OCTAVES;
@@ -244,7 +376,7 @@ export function Analyzer() {
       </header>
 
       <AudioPrompt />
-      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
+      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : saveNote} />
       {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
 
       <div class="an-readout">
@@ -263,15 +395,23 @@ export function Analyzer() {
         </div>
       </div>
 
-      {VIEWS.length > 1 && <Segmented label="View" hideLabel options={VIEWS} value={view} onChange={setView} />}
+      <div class="an-viewbar">
+        <Segmented class="an-view" label="View" hideLabel options={VIEWS} value={view} onChange={setView} />
+        <button type="button" class="toggle-button an-freeze" aria-pressed={frozen} disabled={!live && !frozen} onClick={toggleFreeze}>
+          Freeze
+        </button>
+        <button type="button" class="button an-save" aria-label="Save image" disabled={!frozen} onClick={save}>
+          Save
+        </button>
+      </div>
 
       <div>
         <canvas
           ref={canvas}
-          class="an-graph"
+          class={`an-graph${frozen ? ' frozen' : ''}`}
           role="img"
-          tabIndex={0}
-          aria-label="Spectrum, 20 Hz to 20 kHz on a log scale, −120 to 0 dB. Tap, or use the arrow keys, to read a point."
+          tabIndex={view === 'spectrum' ? 0 : undefined}
+          aria-label={GRAPH_LABELS[view]}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -306,14 +446,93 @@ export function Analyzer() {
             <span key={db}>{db === 0 ? '0 dBFS' : formatDb(db, '').replace('.0', '')}</span>
           ))}
         </div>
-        <p class="an-caption">Relative to digital full scale, not a calibrated sound level (SPL).</p>
+        <div class="an-dba" role="group" aria-label="A-weighted level estimate">
+          <span class="an-label">A-weighted estimate</span>
+          <span class="an-dba-value" data-testid="dba-value">
+            {dbaText}
+          </span>
+        </div>
+        <p class="an-caption" data-testid="dba-caption">
+          {calibrationDb > 0
+            ? `Estimate: A-weighted level plus your +${calibrationDb} dB offset. dBFS is relative to digital full scale.`
+            : 'Uncalibrated estimate: dBFS is relative to digital full scale, not SPL. Set an offset under More for dB(A).'}
+        </p>
       </div>
 
-      <div class="an-controls">
-        <Segmented label="Resolution (octave)" options={RESOLUTIONS} value={bandsPerOctave} onChange={setBandsPerOctave} />
-        <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
-          Peak hold
+      <div class="an-more">
+        <button
+          type="button"
+          class="button an-more-toggle"
+          aria-expanded={moreOpen}
+          aria-controls="an-more-body"
+          onClick={() => setMoreOpen(!moreOpen)}
+        >
+          More <span aria-hidden="true">{moreOpen ? '▴' : '▾'}</span>
         </button>
+        {moreOpen && (
+          <div id="an-more-body" class="an-more-body">
+            {view === 'spectrum' && (
+              <div class="an-controls">
+                <Segmented
+                  label="Resolution (octave)"
+                  options={RESOLUTIONS}
+                  value={bandsPerOctave}
+                  onChange={setBandsPerOctave}
+                  disabled={frozen}
+                />
+                <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
+                  Peak hold
+                </button>
+              </div>
+            )}
+            <h2 class="an-more-title">dB(A) calibration</h2>
+            <p class="an-caption">
+              Hold a reference sound level meter beside the phone and play a steady sound. Enter its dB(A) reading below, or adjust the
+              offset until the A-weighted level above matches. Phone microphones differ and may adjust their own gain, so the result stays
+              an estimate.
+            </p>
+            <Stepper
+              label="Calibration offset"
+              value={calibrationDb}
+              onChange={(v) => {
+                setCalibrationDb(v);
+                setCalNote('');
+              }}
+              min={0}
+              max={MAX_CALIBRATION_DB}
+              step={1}
+              largeStep={10}
+              format={(v) => (v === 0 ? 'Off' : `+${v} dB`)}
+              ariaValueText={(v) => (v === 0 ? 'Off, uncalibrated' : `plus ${v} decibels`)}
+            />
+            <div class="an-ref">
+              <label class="an-ref-field">
+                <span class="control-label">Reference meter reads</span>
+                <span class="an-ref-row">
+                  <input
+                    class="an-input"
+                    type="text"
+                    inputMode="decimal"
+                    enterKeyHint="done"
+                    autoComplete="off"
+                    spellcheck={false}
+                    placeholder="e.g. 62"
+                    value={refText}
+                    onInput={(e) => setRefText(e.currentTarget.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && matchReference()}
+                  />
+                  <span class="an-unit">dB(A)</span>
+                </span>
+              </label>
+              <button type="button" class="button" onClick={matchReference}>
+                Set offset
+              </button>
+            </div>
+            <p class="an-caption" role="status" data-testid="calibration-note">
+              {calNote}
+            </p>
+          </div>
+        )}
       </div>
     </section>
   );
