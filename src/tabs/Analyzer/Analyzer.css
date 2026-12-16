@@ -2,8 +2,6 @@
 
 .screen.analyzer { max-width: 720px; gap: var(--space-2); }
 
-.an-start { min-width: 84px; }
-
 .an-graph {
   display: block;
   width: 100%;

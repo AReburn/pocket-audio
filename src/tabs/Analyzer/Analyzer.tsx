@@ -380,168 +380,173 @@ export function Analyzer() {
 
   return (
     <section class="screen analyzer">
-      <AudioPrompt />
-      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : saveNote} />
-      {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
+      <div class="screen-body">
+        <AudioPrompt />
+        <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : saveNote} />
+        {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
 
-      <div class="an-readout">
-        <div class="an-label">Dominant frequency</div>
-        <div class={a4Class}>
-          A4 = {a4} Hz
+        <div class="an-readout">
+          <div class="an-label">Dominant frequency</div>
+          <div class={a4Class}>
+            A4 = {a4} Hz
+          </div>
+          <div class={hzClass}>
+            <span data-testid="dominant-hz">{dominantHz}</span>
+            <span class="visually-hidden">{noReadingText}</span>
+          </div>
+          <div class={noteClass}>
+            <span class="an-note-name" data-testid="dominant-note">
+              {dominantNote}
+            </span>
+            <span class="an-cents">{dominantCents}</span>
+          </div>
         </div>
-        <div class={hzClass}>
-          <span data-testid="dominant-hz">{dominantHz}</span>
-          <span class="visually-hidden">{noReadingText}</span>
-        </div>
-        <div class={noteClass}>
-          <span class="an-note-name" data-testid="dominant-note">
-            {dominantNote}
-          </span>
-          <span class="an-cents">{dominantCents}</span>
-        </div>
-      </div>
 
-      <div class="an-viewbar">
-        <button type="button" class={`primary-button compact an-start${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
-          {run === 'off' ? 'Start' : run === 'starting' ? 'Starting…' : 'Stop'}
-        </button>
-        <Segmented class="an-view" label="View" hideLabel options={VIEWS} value={view} onChange={setView} />
-        <button type="button" class="toggle-button an-freeze" aria-pressed={frozen} hidden={!live && !frozen} onClick={toggleFreeze}>
-          Freeze
-        </button>
-      </div>
+        <div class="an-viewbar">
+          <Segmented class="an-view" label="View" hideLabel options={VIEWS} value={view} onChange={setView} />
+          <button type="button" class="toggle-button an-freeze" aria-pressed={frozen} hidden={!live && !frozen} onClick={toggleFreeze}>
+            Freeze
+          </button>
+        </div>
 
-      <div>
-        <canvas
-          ref={canvas}
-          class={`an-graph${frozen ? ' frozen' : ''}`}
-          role="img"
-          tabIndex={view === 'spectrum' ? 0 : undefined}
-          aria-label={GRAPH_LABELS[view]}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => (drag.current = null)}
-          onKeyDown={onKeyDown}
-        />
-        <div class="an-under">
-          <p class="an-cursor" data-testid="cursor-readout">
-            {cursorText}
-          </p>
-          {frozen && (
-            <button type="button" class="button an-save" aria-label="Save image" onClick={save}>
-              Save
-            </button>
+        <div>
+          <canvas
+            ref={canvas}
+            class={`an-graph${frozen ? ' frozen' : ''}`}
+            role="img"
+            tabIndex={view === 'spectrum' ? 0 : undefined}
+            aria-label={GRAPH_LABELS[view]}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => (drag.current = null)}
+            onKeyDown={onKeyDown}
+          />
+          <div class="an-under">
+            <p class="an-cursor" data-testid="cursor-readout">
+              {cursorText}
+            </p>
+            {frozen && (
+              <button type="button" class="button an-save" aria-label="Save image" onClick={save}>
+                Save
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div class="an-level" hidden={levelsHidden}>
+          <div class="an-level-head">
+            <span class="an-label">Level</span>
+            <span class="an-level-values">
+              RMS <b>{rmsText}</b> · Peak <b>{peakText}</b>
+            </span>
+          </div>
+          <div
+            ref={meter}
+            class="an-meter"
+            role="meter"
+            aria-label="Input level, dBFS"
+            aria-valuemin={METER_MIN_DB}
+            aria-valuemax={0}
+          >
+            <div ref={rmsBar} class="an-meter-cover" />
+            <div ref={peakTick} class="an-meter-peak" />
+          </div>
+          <div class="an-meter-scale" aria-hidden="true">
+            {METER_TICKS.map((db) => (
+              <span key={db}>{db === 0 ? '0 dBFS' : formatDb(db, '').replace('.0', '')}</span>
+            ))}
+          </div>
+          <div class="an-dba" role="group" aria-label="A-weighted level estimate">
+            <span class="an-label">A-weighted estimate</span>
+            <span class="an-dba-value">
+              <span class="an-dba-tag" data-testid="dba-caption">
+                {calibrationDb > 0 ? `dB(A) · +${calibrationDb} dB offset` : 'dBFS · uncalibrated'}
+              </span>
+              <span data-testid="dba-value">{dbaText}</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="an-more">
+          <Disclosure class="an-more-toggle" open={moreOpen} controls="an-more-body" onToggle={() => setMoreOpen(!moreOpen)}>
+            More
+          </Disclosure>
+          {moreOpen && (
+            <div id="an-more-body" class="an-more-body">
+              <button type="button" class="button an-tone-link" onClick={() => navigate('tone')}>
+                Tone generator <span aria-hidden="true">›</span>
+              </button>
+              {view === 'spectrum' && (
+                <div class="an-controls">
+                  <Segmented
+                    label="Resolution (octave)"
+                    options={RESOLUTIONS}
+                    value={bandsPerOctave}
+                    onChange={setBandsPerOctave}
+                    disabled={frozen}
+                  />
+                  <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
+                    Peak hold
+                  </button>
+                </div>
+              )}
+              <h2 class="an-more-title">dB(A) calibration</h2>
+              <p class="an-caption">
+                The A-weighted level is an estimate: dBFS is relative to digital full scale, not sound pressure, so it reads dB(A) only
+                once you set an offset below. Hold a reference sound level meter beside the phone and play a steady sound. Enter its dB(A) reading below, or adjust the
+                offset until the A-weighted level above matches. Phone microphones differ and may adjust their own gain, so the result stays
+                an estimate.
+              </p>
+              <Stepper
+                label="Calibration offset"
+                value={calibrationDb}
+                onChange={(v) => {
+                  setCalibrationDb(v);
+                  setCalNote('');
+                }}
+                min={0}
+                max={MAX_CALIBRATION_DB}
+                step={1}
+                largeStep={10}
+                format={(v) => (v === 0 ? 'Off' : `+${v} dB`)}
+                ariaValueText={(v) => (v === 0 ? 'Off, uncalibrated' : `plus ${v} decibels`)}
+              />
+              <div class="an-ref">
+                <label class="an-ref-field">
+                  <span class="control-label">Reference meter reads</span>
+                  <span class="an-ref-row">
+                    <input
+                      class="an-input"
+                      type="text"
+                      inputMode="decimal"
+                      enterKeyHint="done"
+                      autoComplete="off"
+                      spellcheck={false}
+                      placeholder="e.g. 62"
+                      value={refText}
+                      onInput={(e) => setRefText(e.currentTarget.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && matchReference()}
+                    />
+                    <span class="an-unit">dB(A)</span>
+                  </span>
+                </label>
+                <button type="button" class="button" onClick={matchReference}>
+                  Set offset
+                </button>
+              </div>
+              <p class="an-caption" role="status" data-testid="calibration-note">
+                {calNote}
+              </p>
+            </div>
           )}
         </div>
       </div>
 
-      <div class="an-level" hidden={levelsHidden}>
-        <div class="an-level-head">
-          <span class="an-label">Level</span>
-          <span class="an-level-values">
-            RMS <b>{rmsText}</b> · Peak <b>{peakText}</b>
-          </span>
-        </div>
-        <div
-          ref={meter}
-          class="an-meter"
-          role="meter"
-          aria-label="Input level, dBFS"
-          aria-valuemin={METER_MIN_DB}
-          aria-valuemax={0}
-        >
-          <div ref={rmsBar} class="an-meter-cover" />
-          <div ref={peakTick} class="an-meter-peak" />
-        </div>
-        <div class="an-meter-scale" aria-hidden="true">
-          {METER_TICKS.map((db) => (
-            <span key={db}>{db === 0 ? '0 dBFS' : formatDb(db, '').replace('.0', '')}</span>
-          ))}
-        </div>
-        <div class="an-dba" role="group" aria-label="A-weighted level estimate">
-          <span class="an-label">A-weighted estimate</span>
-          <span class="an-dba-value">
-            <span class="an-dba-tag" data-testid="dba-caption">
-              {calibrationDb > 0 ? `dB(A) · +${calibrationDb} dB offset` : 'dBFS · uncalibrated'}
-            </span>
-            <span data-testid="dba-value">{dbaText}</span>
-          </span>
-        </div>
-      </div>
-
-      <div class="an-more">
-        <Disclosure class="an-more-toggle" open={moreOpen} controls="an-more-body" onToggle={() => setMoreOpen(!moreOpen)}>
-          More
-        </Disclosure>
-        {moreOpen && (
-          <div id="an-more-body" class="an-more-body">
-            <button type="button" class="button an-tone-link" onClick={() => navigate('tone')}>
-              Tone generator <span aria-hidden="true">›</span>
-            </button>
-            {view === 'spectrum' && (
-              <div class="an-controls">
-                <Segmented
-                  label="Resolution (octave)"
-                  options={RESOLUTIONS}
-                  value={bandsPerOctave}
-                  onChange={setBandsPerOctave}
-                  disabled={frozen}
-                />
-                <button type="button" class="toggle-button an-toggle" aria-pressed={peakHold} onClick={() => setPeakHold(!peakHold)}>
-                  Peak hold
-                </button>
-              </div>
-            )}
-            <h2 class="an-more-title">dB(A) calibration</h2>
-            <p class="an-caption">
-              The A-weighted level is an estimate: dBFS is relative to digital full scale, not sound pressure, so it reads dB(A) only
-              once you set an offset below. Hold a reference sound level meter beside the phone and play a steady sound. Enter its dB(A) reading below, or adjust the
-              offset until the A-weighted level above matches. Phone microphones differ and may adjust their own gain, so the result stays
-              an estimate.
-            </p>
-            <Stepper
-              label="Calibration offset"
-              value={calibrationDb}
-              onChange={(v) => {
-                setCalibrationDb(v);
-                setCalNote('');
-              }}
-              min={0}
-              max={MAX_CALIBRATION_DB}
-              step={1}
-              largeStep={10}
-              format={(v) => (v === 0 ? 'Off' : `+${v} dB`)}
-              ariaValueText={(v) => (v === 0 ? 'Off, uncalibrated' : `plus ${v} decibels`)}
-            />
-            <div class="an-ref">
-              <label class="an-ref-field">
-                <span class="control-label">Reference meter reads</span>
-                <span class="an-ref-row">
-                  <input
-                    class="an-input"
-                    type="text"
-                    inputMode="decimal"
-                    enterKeyHint="done"
-                    autoComplete="off"
-                    spellcheck={false}
-                    placeholder="e.g. 62"
-                    value={refText}
-                    onInput={(e) => setRefText(e.currentTarget.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && matchReference()}
-                  />
-                  <span class="an-unit">dB(A)</span>
-                </span>
-              </label>
-              <button type="button" class="button" onClick={matchReference}>
-                Set offset
-              </button>
-            </div>
-            <p class="an-caption" role="status" data-testid="calibration-note">
-              {calNote}
-            </p>
-          </div>
-        )}
+      <div class="screen-action">
+        <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
+          {run === 'off' ? 'Start' : run === 'starting' ? 'Starting…' : 'Stop'}
+        </button>
       </div>
     </section>
   );

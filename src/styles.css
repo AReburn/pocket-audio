@@ -42,6 +42,8 @@
   /* Minimum touch target, and the height of primary buttons. */
   --control-h: 44px;
   --button-h: 56px;
+  /* The Start/Stop slot above the tab bar. */
+  --action-h: var(--button-h);
 
   /* Type scale (1rem = 17px). Display sizes are capped by the screen width so large text can't overflow. */
   --text-2xs: calc(11rem / 17);
@@ -135,7 +137,9 @@ body {
 }
 
 .panel {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -177,11 +181,55 @@ body {
 
 .screen {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--gap);
+  min-height: 0;
+  width: 100%;
   max-width: 480px;
   margin: 0 auto;
 }
+
+/* Every tab is a .screen-body above a .screen-action (#64). The body takes the free height and centres its content
+ * in it; if the content is taller (More open, large text) the body scrolls and the action stays put. */
+.screen-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for focus rings, which the scroll container would clip. */
+  margin: -3px;
+  padding: 3px;
+}
+
+/* Blocks keep their height and the body scrolls, instead of squeezing them into each other. */
+.screen-body > :where(*) { flex-shrink: 0; }
+
+/* Safe centring: free space goes equally above and below (and to nothing when the content fills it, or overflows). */
+.screen-body::before,
+.screen-body::after {
+  content: '';
+  flex: none;
+}
+.screen-body::before { margin: auto 0 calc(-1 * var(--gap)); }
+.screen-body::after { margin: calc(-1 * var(--gap)) 0 auto; }
+
+/* The one primary Start/Stop (Metronome: Tap beside it), full width at the bottom, where the thumb rests. */
+.screen-action {
+  flex: none;
+  display: flex;
+}
+
+.screen-action button {
+  min-height: var(--action-h);
+  border-radius: 18px;
+  font-size: calc(22rem / 17);
+}
+
+.screen-action > .primary-button { flex: 1; }
 
 /* The main Start/Play button. Green while stopped; neutral "Stop" while running. */
 .primary-button {

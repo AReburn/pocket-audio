@@ -276,7 +276,7 @@ test('the level readouts keep updating while the graph is scrolled out of view',
   await start(page);
   await expect(page.getByTestId('dba-value')).toHaveText(/dBFS\(A\)$/, { timeout: 10_000 });
   await page.getByRole('button', { name: /^More/ }).click(); // opening it makes the screen long enough to scroll the graph away
-  await page.locator('.panel').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await page.locator('.screen-body').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await expect(page.locator('canvas.an-graph')).not.toBeInViewport();
   const seen = new Set<string>();
   await expect
@@ -287,11 +287,15 @@ test('the level readouts keep updating while the graph is scrolled out of view',
 test('the analyzer fits on an iPhone 14 screen idle, running and frozen', async ({ page }) => {
   const overflow = () =>
     page.evaluate(() => {
-      const p = document.querySelector('.panel')!;
-      return { x: p.scrollWidth - p.clientWidth, y: p.scrollHeight - p.clientHeight };
+      const els = [document.querySelector('.panel')!, document.querySelector('.screen-body')!];
+      return {
+        x: Math.max(...els.map((e) => e.scrollWidth - e.clientWidth)),
+        y: Math.max(...els.map((e) => e.scrollHeight - e.clientHeight)),
+      };
     });
   await page.goto('/#analyzer');
   await page.waitForFunction(() => !!(window as unknown as Win).__pocketAudio);
+  await page.waitForSelector('.screen-body');
   expect(await overflow()).toEqual({ x: 0, y: 0 });
   await start(page);
   await expect(page.getByTestId('dominant-note')).toHaveText(/^[A-G]/, { timeout: 10_000 });

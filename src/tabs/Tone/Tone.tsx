@@ -212,190 +212,194 @@ export function Tone() {
           onChange={changeView}
         />
       </div>
-      <AudioPrompt />
-      <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Play to play again.' : null} />
+      <div class="screen-body">
+        <AudioPrompt />
+        <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Play to play again.' : null} />
 
-      <div class="tone-readout">
-        <div class="tone-hz" data-testid="tone-hz">{readoutText ?? formatHz(readoutHz)}</div>
-        <div class="tone-note" data-testid="tone-note">{readoutNote}</div>
-        {signal === 'sweep' && (
-          <div class="tone-progress" aria-hidden="true">
-            <div
-              class="tone-progress-fill"
-              style={{ width: `${playing && position ? (position.elapsed / sweepNow.seconds) * 100 : 0}%` }}
-            />
-          </div>
-        )}
-      </div>
+        <div class="tone-readout">
+          <div class="tone-hz" data-testid="tone-hz">{readoutText ?? formatHz(readoutHz)}</div>
+          <div class="tone-note" data-testid="tone-note">{readoutNote}</div>
+          {signal === 'sweep' && (
+            <div class="tone-progress" aria-hidden="true">
+              <div
+                class="tone-progress-fill"
+                style={{ width: `${playing && position ? (position.elapsed / sweepNow.seconds) * 100 : 0}%` }}
+              />
+            </div>
+          )}
+        </div>
 
-      <button type="button" class={`primary-button${playing ? ' running' : ''}`} onClick={toggle}>
-        {playing ? 'Stop' : 'Play'}
-      </button>
+        <Slider
+          label="Volume"
+          min={0}
+          max={1}
+          step={0.01}
+          value={volume}
+          onChange={setVolume}
+          format={(v) => `${Math.round(v * 100)}%`}
+        />
 
-      <Slider
-        label="Volume"
-        min={0}
-        max={1}
-        step={0.01}
-        value={volume}
-        onChange={setVolume}
-        format={(v) => `${Math.round(v * 100)}%`}
-      />
-
-      {signal === 'sweep' ? (
-        <>
-          <div class="tone-pair">
-            <NumberField
-              label="From (Hz)"
-              min={SWEEP_MIN_HZ}
-              max={SWEEP_MAX_HZ}
-              value={sweep.from}
-              format={(v) => v.toFixed(2)}
-              onCommit={(from) => setSweep((s) => ({ ...s, from }))}
-            />
-            <NumberField
-              label="To (Hz)"
-              min={SWEEP_MIN_HZ}
-              max={SWEEP_MAX_HZ}
-              value={sweep.to}
-              format={(v) => v.toFixed(2)}
-              onCommit={(to) => setSweep((s) => ({ ...s, to }))}
-            />
-          </div>
-          <div class="tone-pair">
-            <Stepper
-              class="compact"
-              label="Duration"
-              min={SWEEP_MIN_SEC}
-              max={SWEEP_MAX_SEC}
-              largeStep={10}
-              value={sweep.seconds}
-              onChange={(seconds) => setSweep((s) => ({ ...s, seconds }))}
-              format={(v) => `${v} s`}
-            />
-            <button
-              type="button"
-              class="toggle-button"
-              aria-pressed={sweep.loop}
-              onClick={() => setSweep((s) => ({ ...s, loop: !s.loop }))}
-            >
-              Loop
-            </button>
-          </div>
-        </>
-      ) : signal === 'noise' ? (
-        <Segmented label="Colour" options={NOISE_OPTIONS} value={noise} onChange={setNoise} />
-      ) : mode === 'tone' ? (
-        <>
-          <Segmented label="Waveform" options={WAVEFORMS} value={waveform} onChange={setWaveform} />
-          {entry === 'hz' ? (
-            <>
-              <Slider
-                label="Frequency"
-                scale="log"
-                min={MIN_HZ}
-                max={MAX_HZ}
-                step={0.1}
-                value={frequency}
-                onChange={setFrequency}
-                format={formatHz}
-                hideValue
+        {signal === 'sweep' ? (
+          <>
+            <div class="tone-pair">
+              <NumberField
+                label="From (Hz)"
+                min={SWEEP_MIN_HZ}
+                max={SWEEP_MAX_HZ}
+                value={sweep.from}
+                format={(v) => v.toFixed(2)}
+                onCommit={(from) => setSweep((s) => ({ ...s, from }))}
               />
               <NumberField
-                label="Frequency (Hz)"
-                unit="Hz"
-                min={MIN_HZ}
-                max={MAX_HZ}
-                value={frequency}
+                label="To (Hz)"
+                min={SWEEP_MIN_HZ}
+                max={SWEEP_MAX_HZ}
+                value={sweep.to}
                 format={(v) => v.toFixed(2)}
-                onCommit={setFrequency}
+                onCommit={(to) => setSweep((s) => ({ ...s, to }))}
               />
-            </>
-          ) : (
-            <>
-              <Segmented
-                class="tone-notes"
-                label="Note"
-                options={PITCH_OPTIONS}
-                value={pitchClass(note)}
-                onChange={(pc) => setNote(noteFromParts(pc, midiOctave(note)))}
+            </div>
+            <div class="tone-pair">
+              <Stepper
+                class="compact"
+                label="Duration"
+                min={SWEEP_MIN_SEC}
+                max={SWEEP_MAX_SEC}
+                largeStep={10}
+                value={sweep.seconds}
+                onChange={(seconds) => setSweep((s) => ({ ...s, seconds }))}
+                format={(v) => `${v} s`}
               />
-              <div class="tone-pair">
-                <Stepper
-                  class="compact"
-                  label="Octave"
-                  min={OCTAVE_MIN}
-                  max={OCTAVE_MAX}
-                  value={midiOctave(note)}
-                  onChange={(oct) => setNote(noteFromParts(pitchClass(note), oct))}
+              <button
+                type="button"
+                class="toggle-button"
+                aria-pressed={sweep.loop}
+                onClick={() => setSweep((s) => ({ ...s, loop: !s.loop }))}
+              >
+                Loop
+              </button>
+            </div>
+          </>
+        ) : signal === 'noise' ? (
+          <Segmented label="Colour" options={NOISE_OPTIONS} value={noise} onChange={setNoise} />
+        ) : mode === 'tone' ? (
+          <>
+            <Segmented label="Waveform" options={WAVEFORMS} value={waveform} onChange={setWaveform} />
+            {entry === 'hz' ? (
+              <>
+                <Slider
+                  label="Frequency"
+                  scale="log"
+                  min={MIN_HZ}
+                  max={MAX_HZ}
+                  step={0.1}
+                  value={frequency}
+                  onChange={setFrequency}
+                  format={formatHz}
+                  hideValue
                 />
-                <Stepper
-                  class="compact"
-                  label="Fine tune"
-                  min={-CENTS_MAX}
-                  max={CENTS_MAX}
-                  largeStep={10}
-                  value={cents}
-                  onChange={setCents}
-                  format={formatCents}
+                <NumberField
+                  label="Frequency (Hz)"
+                  unit="Hz"
+                  min={MIN_HZ}
+                  max={MAX_HZ}
+                  value={frequency}
+                  format={(v) => v.toFixed(2)}
+                  onCommit={setFrequency}
                 />
-              </div>
-            </>
-          )}
-        </>
-      ) : (
-        <>
-          <Segmented
-            class="tone-notes"
-            label="Root"
-            options={PITCH_OPTIONS}
-            value={pitchClass(drone.root)}
-            onChange={(pc) => setRoot((midiOctave(drone.root) + 1) * 12 + pc)}
-          />
-          <div class="tone-pair">
-            <Stepper
-              class="compact"
-              label="Octave"
-              min={DRONE_OCTAVE_MIN}
-              max={DRONE_OCTAVE_MAX}
-              value={midiOctave(drone.root)}
-              onChange={(oct) => setRoot((oct + 1) * 12 + pitchClass(drone.root))}
-            />
+              </>
+            ) : (
+              <>
+                <Segmented
+                  class="tone-notes"
+                  label="Note"
+                  options={PITCH_OPTIONS}
+                  value={pitchClass(note)}
+                  onChange={(pc) => setNote(noteFromParts(pc, midiOctave(note)))}
+                />
+                <div class="tone-pair">
+                  <Stepper
+                    class="compact"
+                    label="Octave"
+                    min={OCTAVE_MIN}
+                    max={OCTAVE_MAX}
+                    value={midiOctave(note)}
+                    onChange={(oct) => setNote(noteFromParts(pitchClass(note), oct))}
+                  />
+                  <Stepper
+                    class="compact"
+                    label="Fine tune"
+                    min={-CENTS_MAX}
+                    max={CENTS_MAX}
+                    largeStep={10}
+                    value={cents}
+                    onChange={setCents}
+                    format={formatCents}
+                  />
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <>
             <Segmented
-              label="Timbre"
-              options={TIMBRE_OPTIONS}
-              value={drone.timbre}
-              onChange={(timbre) => setDrone((d) => ({ ...d, timbre }))}
+              class="tone-notes"
+              label="Root"
+              options={PITCH_OPTIONS}
+              value={pitchClass(drone.root)}
+              onChange={(pc) => setRoot((midiOctave(drone.root) + 1) * 12 + pc)}
             />
-          </div>
-          <div class="tone-toggles" role="group" aria-label="Intervals">
-            <button
-              type="button"
-              class="toggle-button"
-              aria-pressed={drone.fifth}
-              onClick={() => setDrone((d) => ({ ...d, fifth: !d.fifth }))}
-            >
-              + Fifth
-            </button>
-            <button
-              type="button"
-              class="toggle-button"
-              aria-pressed={drone.octave}
-              onClick={() => setDrone((d) => ({ ...d, octave: !d.octave }))}
-            >
-              + Octave
-            </button>
-          </div>
-        </>
-      )}
+            <div class="tone-pair">
+              <Stepper
+                class="compact"
+                label="Octave"
+                min={DRONE_OCTAVE_MIN}
+                max={DRONE_OCTAVE_MAX}
+                value={midiOctave(drone.root)}
+                onChange={(oct) => setRoot((oct + 1) * 12 + pitchClass(drone.root))}
+              />
+              <Segmented
+                label="Timbre"
+                options={TIMBRE_OPTIONS}
+                value={drone.timbre}
+                onChange={(timbre) => setDrone((d) => ({ ...d, timbre }))}
+              />
+            </div>
+            <div class="tone-toggles" role="group" aria-label="Intervals">
+              <button
+                type="button"
+                class="toggle-button"
+                aria-pressed={drone.fifth}
+                onClick={() => setDrone((d) => ({ ...d, fifth: !d.fifth }))}
+              >
+                + Fifth
+              </button>
+              <button
+                type="button"
+                class="toggle-button"
+                aria-pressed={drone.octave}
+                onClick={() => setDrone((d) => ({ ...d, octave: !d.octave }))}
+              >
+                + Octave
+              </button>
+            </div>
+          </>
+        )}
 
-      <p class="tone-hint">
-        {signal === 'sweep'
-          ? 'Logarithmic sine sweep · equal time per octave'
-          : signal === 'noise'
-            ? 'White and pink play at the same loudness · looped'
-            : `A4 = ${a4} Hz (set in Tuner)${mode === 'drone' ? ' · pure 3:2 fifth' : ''}`}
-      </p>
+        <p class="tone-hint">
+          {signal === 'sweep'
+            ? 'Logarithmic sine sweep · equal time per octave'
+            : signal === 'noise'
+              ? 'White and pink play at the same loudness · looped'
+              : `A4 = ${a4} Hz (set in Tuner)${mode === 'drone' ? ' · pure 3:2 fifth' : ''}`}
+        </p>
+      </div>
+
+      <div class="screen-action">
+        <button type="button" class={`primary-button${playing ? ' running' : ''}`} onClick={toggle}>
+          {playing ? 'Stop' : 'Play'}
+        </button>
+      </div>
     </section>
   );
 }

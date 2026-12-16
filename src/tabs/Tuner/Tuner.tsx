@@ -82,63 +82,66 @@ export function Tuner() {
 
   return (
     <section class="screen tuner">
-      {listening && <AudioPrompt label="Tap to resume the tuner" />}
-      <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
-      {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
-      {failed && (
-        <div class="notice" role="alert">
-          <p class="notice-title">The tuner couldn’t start.</p>
-          <p class="notice-help">Try again. If it keeps failing, close and reopen the app.</p>
-        </div>
-      )}
-      {mode === 'analyser' && (
-        <p class="tuner-compat">
-          The tuner is running in compatibility mode because this browser couldn’t start its audio worklet. It
-          still works, but may stutter; updating Safari or iOS usually fixes it.
-        </p>
-      )}
+      <div class="screen-body">
+        {listening && <AudioPrompt label="Tap to resume the tuner" />}
+        <StatusNote message={run === 'paused' ? pausedMessage(mic.muted) : null} />
+        {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
+        {failed && (
+          <div class="notice" role="alert">
+            <p class="notice-title">The tuner couldn’t start.</p>
+            <p class="notice-help">Try again. If it keeps failing, close and reopen the app.</p>
+          </div>
+        )}
+        {mode === 'analyser' && (
+          <p class="tuner-compat">
+            The tuner is running in compatibility mode because this browser couldn’t start its audio worklet. It
+            still works, but may stutter; updating Safari or iOS usually fixes it.
+          </p>
+        )}
 
-      <Display reading={reading} status={status}>
-        <Disclosure
-          class="tuner-ref"
-          open={a4Open}
-          controls="tuner-a4-panel"
-          label={`A4 reference ${a4} Hz`}
-          onToggle={() => setA4Open((o) => !o)}
-        >
-          A4 {a4} Hz
-        </Disclosure>
-      </Display>
-
-      {a4Open && (
-        <div class="inline-field tuner-a4" id="tuner-a4-panel">
-          <span class="control-label" aria-hidden="true">
-            A4
-          </span>
-          <Stepper
-            class="compact"
-            label="A4 reference"
-            hideLabel
-            min={A4_MIN}
-            max={A4_MAX}
-            step={1}
-            value={a4}
-            onChange={setA4}
-            format={(v) => `${v} Hz`}
-          />
-          <button
-            type="button"
-            class="button tuner-a4-reset"
-            onClick={() => setA4(440)}
-            disabled={a4 === 440}
-            aria-label="Reset A4 to 440 Hz"
+        <Display reading={reading} status={status}>
+          <Disclosure
+            class="tuner-ref"
+            open={a4Open}
+            controls="tuner-a4-panel"
+            label={`A4 reference ${a4} Hz`}
+            onToggle={() => setA4Open((o) => !o)}
           >
-            440
-          </button>
-        </div>
-      )}
+            A4 {a4} Hz
+          </Disclosure>
+        </Display>
 
-      <div class="tuner-actions">
+        {a4Open && (
+          <div class="inline-field tuner-a4" id="tuner-a4-panel">
+            <span class="control-label" aria-hidden="true">
+              A4
+            </span>
+            <Stepper
+              class="compact"
+              label="A4 reference"
+              hideLabel
+              min={A4_MIN}
+              max={A4_MAX}
+              step={1}
+              value={a4}
+              onChange={setA4}
+              format={(v) => `${v} Hz`}
+            />
+            <button
+              type="button"
+              class="button tuner-a4-reset"
+              onClick={() => setA4(440)}
+              disabled={a4 === 440}
+              aria-label="Reset A4 to 440 Hz"
+            >
+              440
+            </button>
+          </div>
+        )}
+
+      </div>
+
+      <div class="screen-action">
         {/* The label says what a tap does (Start/Stop), so no aria-pressed on top of it. */}
         <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
           {run !== 'off' ? 'Stop' : 'Start tuner'}

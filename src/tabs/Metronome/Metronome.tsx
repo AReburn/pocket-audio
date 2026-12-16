@@ -188,61 +188,101 @@ export function Metronome() {
 
   return (
     <section class="screen metronome">
-      <AudioPrompt />
-      <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Start to play again.' : null} />
+      <div class="screen-body">
+        <AudioPrompt />
+        <StatusNote message={interrupted ? 'Stopped because audio was interrupted. Tap Start to play again.' : null} />
 
-      <div class="beats" role="group" aria-label={`Beats, ${signature}`} data-tick={pulse?.seq ?? 0}>
-        {Array.from({ length: beatsPerBar }, (_, i) => {
-          const on = pulse?.index === i;
-          const muted = mutedBeats.includes(i);
-          const mark = accent ? (i === 0 ? ' accent' : isGroupStart(i, beatsPerBar) ? ' group' : '') : '';
-          const cls =
-            `beat-dot${mark}${muted ? ' muted' : ''}` +
-            `${on ? ` on${pulse!.muted ? ' silent' : ''}` : ''}`;
-          return (
-            <button
-              key={i}
-              type="button"
-              class={`beat-hit${i > 0 && groupStarts(beatsPerBar).includes(i) ? ' group-start' : ''}`}
-              aria-pressed={muted}
-              aria-label={`Mute beat ${i + 1}`}
-              onClick={() => setMutedBeats((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i].sort((a, b) => a - b)))}
-            >
-              {/* Re-keying the lit dot restarts its flash animation on every beat. */}
-              <span key={on ? `on-${pulse!.seq}` : 'off'} class={cls} />
-            </button>
-          );
-        })}
-      </div>
-
-      <div class="bpm">
-        <Stepper
-          class="bpm-stepper"
-          label="Tempo"
-          hideLabel
-          value={bpm}
-          min={MIN_BPM}
-          max={MAX_BPM}
-          format={(v) => String(Math.round(v))}
-          ariaValueText={(v) => `${Math.round(v)} BPM`}
-          onChange={setBpm}
-        />
-        <div class="bpm-unit" aria-hidden="true">
-          BPM{playing && practiceNote ? ` · ${practiceNote}` : ''}
+        <div class="beats" role="group" aria-label={`Beats, ${signature}`} data-tick={pulse?.seq ?? 0}>
+          {Array.from({ length: beatsPerBar }, (_, i) => {
+            const on = pulse?.index === i;
+            const muted = mutedBeats.includes(i);
+            const mark = accent ? (i === 0 ? ' accent' : isGroupStart(i, beatsPerBar) ? ' group' : '') : '';
+            const cls =
+              `beat-dot${mark}${muted ? ' muted' : ''}` +
+              `${on ? ` on${pulse!.muted ? ' silent' : ''}` : ''}`;
+            return (
+              <button
+                key={i}
+                type="button"
+                class={`beat-hit${i > 0 && groupStarts(beatsPerBar).includes(i) ? ' group-start' : ''}`}
+                aria-pressed={muted}
+                aria-label={`Mute beat ${i + 1}`}
+                onClick={() => setMutedBeats((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i].sort((a, b) => a - b)))}
+              >
+                {/* Re-keying the lit dot restarts its flash animation on every beat. */}
+                <span key={on ? `on-${pulse!.seq}` : 'off'} class={cls} />
+              </button>
+            );
+          })}
         </div>
-        <Slider
-          label="Tempo"
-          hideLabel
-          hideValue
-          value={bpm}
-          min={MIN_BPM}
-          max={MAX_BPM}
-          format={(v) => `${v} BPM`}
-          onChange={setBpm}
-        />
+
+        <div class="bpm">
+          <Stepper
+            class="bpm-stepper"
+            label="Tempo"
+            hideLabel
+            value={bpm}
+            min={MIN_BPM}
+            max={MAX_BPM}
+            format={(v) => String(Math.round(v))}
+            ariaValueText={(v) => `${Math.round(v)} BPM`}
+            onChange={setBpm}
+          />
+          <div class="bpm-unit" aria-hidden="true">
+            BPM{playing && practiceNote ? ` · ${practiceNote}` : ''}
+          </div>
+          <Slider
+            label="Tempo"
+            hideLabel
+            hideValue
+            value={bpm}
+            min={MIN_BPM}
+            max={MAX_BPM}
+            format={(v) => `${v} BPM`}
+            onChange={setBpm}
+          />
+        </div>
+
+        <Segmented label="Time signature" hideLabel options={TIME_SIGNATURES} value={beatsPerBar} onChange={setBeatsPerBar} />
+
+        <div class="inline-field subdivisions">
+          <span class="control-label" aria-hidden={!eighths}>
+            {eighths ? 'Each dot is an eighth note' : 'Subdivisions'}
+          </span>
+          {!eighths && (
+            <Segmented label="Subdivisions" hideLabel options={SUBDIVISIONS} value={subdivisions} onChange={setSubdivisions} />
+          )}
+        </div>
+
+        <div class="inline-field option-row">
+          <div class="accent-group">
+            <span class="control-label" id="metronome-accent-label">
+              Accent first beat
+            </span>
+            <button
+              type="button"
+              role="switch"
+              class="switch"
+              aria-checked={accent}
+              aria-labelledby="metronome-accent-label"
+              onClick={() => setAccent((a) => !a)}
+            />
+          </div>
+          <Disclosure open={moreOpen} controls="metronome-more" onToggle={() => setMoreOpen((o) => !o)}>
+            <span>More</span>
+            {trainersOn && <span class="more-state">{trainersOn}</span>}
+          </Disclosure>
+        </div>
+
+        {moreOpen && (
+          <div id="metronome-more" class="more" role="region" aria-label="More: presets and trainers">
+            <Presets />
+            <Trainers />
+          </div>
+        )}
       </div>
 
-      <div class="transport">
+      <div class="screen-action transport">
         <button
           type="button"
           class="tap-button"
@@ -257,44 +297,6 @@ export function Metronome() {
           {playing ? 'Stop' : 'Start'}
         </button>
       </div>
-
-      <Segmented label="Time signature" hideLabel options={TIME_SIGNATURES} value={beatsPerBar} onChange={setBeatsPerBar} />
-
-      <div class="inline-field subdivisions">
-        <span class="control-label" aria-hidden={!eighths}>
-          {eighths ? 'Each dot is an eighth note' : 'Subdivisions'}
-        </span>
-        {!eighths && (
-          <Segmented label="Subdivisions" hideLabel options={SUBDIVISIONS} value={subdivisions} onChange={setSubdivisions} />
-        )}
-      </div>
-
-      <div class="inline-field option-row">
-        <div class="accent-group">
-          <span class="control-label" id="metronome-accent-label">
-            Accent first beat
-          </span>
-          <button
-            type="button"
-            role="switch"
-            class="switch"
-            aria-checked={accent}
-            aria-labelledby="metronome-accent-label"
-            onClick={() => setAccent((a) => !a)}
-          />
-        </div>
-        <Disclosure open={moreOpen} controls="metronome-more" onToggle={() => setMoreOpen((o) => !o)}>
-          <span>More</span>
-          {trainersOn && <span class="more-state">{trainersOn}</span>}
-        </Disclosure>
-      </div>
-
-      {moreOpen && (
-        <div id="metronome-more" class="more" role="region" aria-label="More: presets and trainers">
-          <Presets />
-          <Trainers />
-        </div>
-      )}
     </section>
   );
 }
