@@ -6,4 +6,5 @@ export { useCanvas, type CanvasFrame, type UseCanvasOptions } from './useCanvas'
 export { AudioPrompt } from './AudioPrompt';
 export { MicNotice } from './MicNotice';
 export { StatusNote } from './StatusNote';
+export { Disclosure, type DisclosureProps } from './Disclosure';
 export { clamp, snap, fractionToValue, valueToFraction, type Scale } from './range';

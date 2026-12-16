@@ -71,6 +71,21 @@
 
 html, body, #app { height: 100%; margin: 0; }
 
+/* Installed (standalone) iPhone app (#57): iOS can size the fixed page a safe-area short of the screen, which left a
+ * strip of page background under the tab bar. Size to the largest viewport, and paint the last safe-area-inset-bottom
+ * of the page in the bar's colour so anything left uncovered still matches. In a browser tab env() is 0, so the
+ * gradient is a flat --bg and nothing changes. */
+html, body {
+  background: linear-gradient(var(--bg) calc(100% - env(safe-area-inset-bottom)), var(--surface) 0);
+}
+
+@media (display-mode: standalone) {
+  html, body, #app, .app { height: 100vh; }
+  @supports (height: 100lvh) {
+    html, body, #app, .app { height: 100lvh; }
+  }
+}
+
 /* Native-app feel (#47): the page never scrolls, rubber-bands or zooms. Only .panel may scroll, as a fallback
  * for content taller than the screen (very large text). pan-x/pan-y without pinch-zoom also stops double-tap zoom. */
 html, body {
@@ -371,7 +386,7 @@ body {
   position: relative;
   flex: 1;
   height: 6px;
-  margin: 0 14px;
+  margin: 0; /* spans the full content width; the thumb overhangs by half its size (#68) */
   border-radius: 3px;
   background: var(--raised);
 }
@@ -415,3 +430,38 @@ body {
 
 .segment[aria-checked='true'] { background: var(--raised); color: var(--text); font-weight: 600; }
 .segment:disabled { opacity: 0.35; cursor: default; }
+
+/* Disclosure (src/ui): the one expander button, chevron at the end of its row. */
+.disclosure {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.disclosure[aria-expanded='true'] { color: var(--text); }
+
+.disclosure-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 150ms;
+}
+
+.disclosure[aria-expanded='true'] .disclosure-chevron { transform: rotate(180deg); }
