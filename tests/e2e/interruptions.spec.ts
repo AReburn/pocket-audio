@@ -114,7 +114,7 @@ test('the tuner pauses while audio is interrupted and carries on after one tap',
 
   await interrupt(page, true);
   await expect(page.getByRole('status')).toHaveText(/Paused while audio is interrupted/);
-  await expect(page.getByTestId('tuner-note')).toHaveText('–'); // no frozen reading
+  await expect(page.getByTestId('tuner-note')).toHaveText('No reading'); // no frozen reading
   await expect(page.locator('.tuner-freq')).toHaveText('Paused');
   expect(await wakeHolders(page)).toBe(1); // still running, so the screen stays on
 
@@ -132,7 +132,7 @@ test('the tuner pauses while the system mutes the mic and resumes on unmute', as
 
   await micTracks(page, 'mute');
   await expect(page.getByRole('status')).toHaveText(/the system is using the microphone/);
-  await expect(page.getByTestId('tuner-note')).toHaveText('–');
+  await expect(page.getByTestId('tuner-note')).toHaveText('No reading');
 
   await micTracks(page, 'unmute');
   await expect(page.getByRole('status')).toHaveText('');

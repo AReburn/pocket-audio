@@ -4,6 +4,7 @@
  * mic (useMic) → pitch AudioWorklet (~30 readings/s) → PitchTracker (gate + smoothing)
  * → toReading (nearest note, against the A4 setting) → display.
  */
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { getAudioContext, resumeAudio, useAudioState } from '../../audio/context';
 import { listenStatus, pausedMessage, type ListenStatus } from '../../audio/interruptions';
@@ -97,7 +98,18 @@ export function Tuner() {
         </p>
       )}
 
-      <Display reading={reading} status={status} />
+      <Display reading={reading} status={status}>
+        <button
+          type="button"
+          class="tuner-ref"
+          aria-expanded={a4Open}
+          aria-controls="tuner-a4-panel"
+          aria-label={`A4 reference ${a4} Hz`}
+          onClick={() => setA4Open((o) => !o)}
+        >
+          A4 {a4} Hz
+        </button>
+      </Display>
 
       {a4Open && (
         <div class="inline-field tuner-a4" id="tuner-a4-panel">
@@ -132,16 +144,6 @@ export function Tuner() {
         <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
           {run !== 'off' ? 'Stop' : 'Start tuner'}
         </button>
-        <button
-          type="button"
-          class="tuner-ref"
-          aria-expanded={a4Open}
-          aria-controls="tuner-a4-panel"
-          aria-label={`A4 reference ${a4} Hz`}
-          onClick={() => setA4Open((o) => !o)}
-        >
-          A4 {a4} Hz <span class="tuner-ref-chevron" aria-hidden="true">{a4Open ? '▾' : '▴'}</span>
-        </button>
       </div>
     </section>
   );
@@ -155,7 +157,15 @@ const STATUS: Record<ListenStatus, string> = {
 };
 
 /** Note, cents, frequency and gauge. The gauge is the swappable part (needle now, strobe later). */
-function Display({ reading, status }: { reading: TunerReading | null; status: string }) {
+function Display({
+  reading,
+  status,
+  children,
+}: {
+  reading: TunerReading | null;
+  status: string;
+  children?: ComponentChildren;
+}) {
   const r = reading;
   const flat = r !== null && r.cents < 0;
   const cls = ['tuner-display', r && !r.live && 'held', r?.inTune && 'in-tune'].filter(Boolean).join(' ');
@@ -163,7 +173,7 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
   return (
     <div class={cls}>
       <Needle cents={r ? r.cents : null} inTune={r?.inTune ?? false} live={r?.live ?? true} />
-      <p class="tuner-note" data-testid="tuner-note">
+      <p class={r ? 'tuner-note' : 'tuner-note empty'} data-testid="tuner-note">
         {r ? (
           <>
             {r.name[0]}
@@ -171,7 +181,7 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
             <span class="tuner-octave">{r.octave}</span>
           </>
         ) : (
-          '–'
+          <span class="visually-hidden">No reading</span>
         )}
       </p>
       <div class="tuner-readout">
@@ -182,6 +192,7 @@ function Display({ reading, status }: { reading: TunerReading | null; status: st
           {r ? formatHz(r.frequency) : status || ' '}
         </p>
       </div>
+      {children}
       <p class="visually-hidden" aria-live="polite">
         {announce}
       </p>
