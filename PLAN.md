@@ -4,7 +4,7 @@ The work is tracked as GitHub milestones and issues. This file is the overview.
 
 | Milestone | Outcome | Release |
 |---|---|---|
-| **M1 – Scaffold & Infrastructure** | App shell with four tabs, CI, Pages deploy, installable PWA | — |
+| **M1 – Scaffold & Infrastructure** | App shell with four tabs, CI, deploy, installable PWA | — |
 | **M2 – Audio Core** | Shared AudioContext, mic input, settings, note math, shared controls | — |
 | **M3 – Metronome** | Usable metronome replacing Pulse | — |
 | **M4 – Tuner** | Usable tuner replacing PanoTuner | — |
@@ -28,7 +28,7 @@ M3–M6 are independent once M2 lands and can be worked in any order.
 
 ## Real-device checklist
 
-Run on an iPhone against the deployed build, before each release and for v1.0.0 (#36). Unless an item says
+Run on an iPhone against the development preview (https://development.pocket-audio.pages.dev), before each release and for v1.0.0 (#36). Unless an item says
 otherwise, use the app **installed to the home screen**; repeat the starred (★) items once in Safari too.
 This list collects the "Needs device check" items from the M2–M6 pull requests (#38–#42) and M7.
 
