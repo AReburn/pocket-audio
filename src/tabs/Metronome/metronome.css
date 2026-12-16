@@ -34,14 +34,22 @@
   background: var(--surface);
 }
 
-.beat-dot.accent { border-color: var(--accent); }
+/* Accent by shape, not colour (#63): the bar's first beat has a thick ring and a filled centre,
+   a group's first beat (6/8, 7/8; #67) a medium ring. Green is only for the beat sounding now. */
+.beat-dot.accent {
+  border: 4px solid var(--text);
+  background: radial-gradient(circle, var(--text) 0 26%, transparent 29%), var(--surface);
+}
+.beat-dot.group { border: 3px solid var(--text); }
+
+/* Groups are spaced apart: 6/8 reads ●●● ●●●, 7/8 ●● ●● ●●●. */
+.beat-hit.group-start { margin-left: 10px; }
 
 /* Muted beats: a dashed, empty ring, so the state doesn't rely on colour alone. */
 .beat-dot.muted { border-style: dashed; border-color: var(--border-strong); background: none; opacity: 0.8; }
 /* A silent beat (muted or in a silent bar) still lights, as a bright outline, so you can keep counting. */
 .beat-dot.on.silent { border-color: var(--text); background: none; }
-.beat-dot.on { border-color: var(--text); background: var(--text); animation: beat-flash 160ms ease-out; }
-.beat-dot.on.accent { border-color: var(--accent); background: var(--accent); }
+.beat-dot.on { border-color: var(--accent); background: var(--accent); animation: beat-flash 160ms ease-out; }
 
 @keyframes beat-flash {
   from { transform: scale(1.3); }
