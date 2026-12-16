@@ -18,7 +18,6 @@
 }
 
 .tuner-display.in-tune { border-color: var(--accent); }
-.tuner { min-height: 100%; }
 .tuner-display p { margin: 0; text-align: center; font-variant-numeric: tabular-nums; }
 .tuner-display.held .tuner-note,
 .tuner-display.held .tuner-cents { opacity: 0.45; }
@@ -73,9 +72,7 @@
 .tuner-a4 .stepper-value { width: 4.2em; flex: none; }
 .tuner-a4-reset { flex: none; }
 
-/* Start/Stop: the only button-styled control; A4 is a quiet text control in the dial card (#65). */
-.tuner-actions { display: flex; }
-.tuner-actions .primary-button { flex: 1; }
+/* Start/Stop is the .screen-action; A4 is a quiet text control in the dial card (#65). */
 
 /* A4 reference: the shared Disclosure, restyled as a quiet text control inside the dial card (#65). */
 .disclosure.tuner-ref {

@@ -12,8 +12,11 @@ test.beforeEach(async ({ page }) => {
 
 const overflow = (page: Page) =>
   page.evaluate(() => {
-    const p = document.querySelector('.panel')!;
-    return { y: p.scrollHeight - p.clientHeight, x: p.scrollWidth - p.clientWidth };
+    const els = [document.querySelector('.panel')!, document.querySelector('.screen-body')!];
+    return {
+      y: Math.max(...els.map((e) => e.scrollHeight - e.clientHeight)),
+      x: Math.max(...els.map((e) => e.scrollWidth - e.clientWidth)),
+    };
   });
 
 /** Border colours of every dot, to tell the play colour from the accent shape. */

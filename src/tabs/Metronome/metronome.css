@@ -75,16 +75,11 @@
   letter-spacing: 0.12em;
 }
 
+/* Tap and Start share the .screen-action slot. */
 .transport {
   display: grid;
   grid-template-columns: 1fr 2fr;
   gap: var(--space-3);
-}
-
-.transport button {
-  min-height: 72px;
-  border-radius: 18px;
-  font-size: calc(22rem / 17);
 }
 
 .tap-button {
@@ -108,7 +103,6 @@
 
 /* Keep the main screen on one iPhone 14 screen (#14, #15): a little tighter than the shared default. */
 .metronome { gap: 10px; }
-.metronome .transport button { min-height: 64px; }
 
 /* More (#15, #16): a disclosure beside the accent switch holds the trainers and presets. */
 .option-row { flex-wrap: nowrap; }

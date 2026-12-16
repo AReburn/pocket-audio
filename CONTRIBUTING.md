@@ -54,4 +54,7 @@ so nothing keeps running in a hidden tab — the metronome included (deliberate 
   its parent tab selected; link to it with `navigate(id)`.
 - There is no visible page title: the shell renders a visually hidden `<h1>` from the tab's label, so spend the
   screen on controls.
+- Lay a tab out as a `.screen` with a `.screen-body` (everything but the main action; it centres in the free height
+  and scrolls if it must) above one `.screen-action` holding the primary Start/Stop, so it sits in the same slot over the
+  tab bar on every tab.
 - Use the shared controls from `src/ui` (`Stepper`, `Slider`, `Segmented`, `useCanvas`, `AudioPrompt`, `MicNotice`).
