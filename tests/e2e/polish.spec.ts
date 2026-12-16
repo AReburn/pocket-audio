@@ -16,6 +16,7 @@ const VIEWS: [string, string, ((page: Page) => Promise<void>)?][] = [
   ['tone (note)', '#tone', (p) => p.getByRole('radio', { name: 'Note', exact: true }).click()],
   ['tone (drone)', '#tone', (p) => p.getByRole('radio', { name: 'Drone' }).click()],
   ['analyzer', '#analyzer'],
+  ['tuner (A4 open)', '#tuner', (p) => p.locator('.tuner-ref').click()],
 ];
 
 for (const [name, hash, setup] of VIEWS) {
