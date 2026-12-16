@@ -108,19 +108,46 @@ function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number):
 
   // Frequency labels below the plot: majors first, then the others where they fit.
   ctx.textBaseline = 'bottom';
+  const placed = layoutFreqLabels((t) => ctx.measureText(t).width, p);
+  for (const l of placed) {
+    ctx.fillStyle = l.major ? COLORS.labelMajor : COLORS.label;
+    ctx.fillText(l.text, l.x, height - 1);
+  }
+}
+
+/** Space kept between the outermost axis labels and the plot's border, CSS px. */
+export const LABEL_INSET = 4;
+/** Minimum gap between two frequency labels, CSS px. */
+const LABEL_GAP = 3;
+
+export interface PlacedLabel {
+  text: string;
+  /** Left edge of the text, CSS px. */
+  x: number;
+  major: boolean;
+}
+
+/**
+ * Where the frequency labels go: each is centred on its frequency, then kept `LABEL_INSET` px inside the plot
+ * (so "20" and "20k" never touch the border), and dropped if it would crowd one already placed. Majors are placed first.
+ */
+export function layoutFreqLabels(measure: (text: string) => number, p: Plot): PlacedLabel[] {
+  const out: PlacedLabel[] = [];
   const taken: number[] = []; // [start, end, start, end, ...]
   for (const label of FREQ_LABELS) {
-    const w = ctx.measureText(label.text).width;
-    const cx = x(label.hz);
-    const start = Math.min(Math.max(cx - w / 2, p.left), p.left + p.width - w);
+    const w = measure(label.text);
+    const cx = p.left + logPosition(label.hz, MIN_HZ, MAX_HZ) * p.width;
+    const lo = p.left + LABEL_INSET;
+    const hi = p.left + p.width - LABEL_INSET - w;
+    const start = Math.min(Math.max(cx - w / 2, lo), hi);
     const end = start + w;
     let free = true;
-    for (let i = 0; i < taken.length; i += 2) if (start < taken[i + 1]! + 6 && end > taken[i]! - 6) free = false;
+    for (let i = 0; i < taken.length; i += 2) if (start < taken[i + 1]! + LABEL_GAP && end > taken[i]! - LABEL_GAP) free = false;
     if (!free) continue;
     taken.push(start, end);
-    ctx.fillStyle = label.major ? COLORS.labelMajor : COLORS.label;
-    ctx.fillText(label.text, start, height - 1);
+    out.push({ text: label.text, x: start, major: label.major });
   }
+  return out;
 }
 
 /** dB labels at the left edge of the plot, each on a small backing so the data under it can't hide it. */
@@ -129,17 +156,17 @@ function drawDbLabels(ctx: CanvasRenderingContext2D, width: number, height: numb
   ctx.clearRect(0, 0, width, height);
   ctx.font = FONT;
   ctx.textAlign = 'left';
-  for (let db = MAX_DB; db >= MIN_DB; db -= 20) {
+  // Every label sits just below its line. The bottom edge (MIN_DB) is self-evident and unlabelled: its label
+  // would collide with the one above it.
+  for (let db = MAX_DB; db > MIN_DB; db -= 20) {
     const py = Math.round(dbToY(db, p)) + 0.5;
-    const last = db - 20 < MIN_DB;
     const text = db === MAX_DB ? '0 dB' : `−${-db}`;
     const w = ctx.measureText(text).width;
-    const top = last ? py - 15 : py + 1;
     ctx.fillStyle = COLORS.labelBacking;
-    ctx.fillRect(p.left + 1, top, w + 6, 14);
+    ctx.fillRect(p.left + 1, py + 1, w + 6, 14);
     ctx.fillStyle = COLORS.label;
-    ctx.textBaseline = last ? 'bottom' : 'top';
-    ctx.fillText(text, p.left + 4, last ? py - 2 : py + 2);
+    ctx.textBaseline = 'top';
+    ctx.fillText(text, p.left + 4, py + 2);
   }
 }
 

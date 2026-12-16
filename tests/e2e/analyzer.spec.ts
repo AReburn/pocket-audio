@@ -57,6 +57,25 @@ test('starting the analyzer shows the dominant frequency, note and level', async
   expect(errors).toEqual([]);
 });
 
+test('idle shows only the graph, the view picker and Start; readouts appear with values', async ({ page }) => {
+  await page.goto('/#analyzer');
+  await page.waitForFunction(() => !!(window as unknown as Win).__pocketAudio);
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Spectrum' })).toBeVisible();
+  // Freeze and Save are not offered until they do something.
+  await expect(page.getByRole('button', { name: 'Freeze' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save image' })).toHaveCount(0);
+  await expect(page.locator('.an-level')).toBeHidden();
+  await expect(page.locator('.an-a4')).toBeHidden(); // visibility: the A4 caption belongs to a note reading
+
+  await start(page);
+  await expect(page.locator('.an-level')).toBeVisible();
+  await expect(page.getByTestId('dominant-note')).toHaveText(/^[A-G]♯?-?\d$/, { timeout: 10_000 });
+  await expect(page.locator('.an-a4')).toBeVisible();
+  await expect(page.locator('.an-a4')).toHaveText('A4 = 440 Hz');
+  await expect(page.getByRole('button', { name: 'Freeze' })).toBeVisible();
+});
+
 test('tapping the graph reads the frequency there; tapping the cursor again clears it', async ({ page }) => {
   await start(page);
   const graph = page.getByRole('img', { name: /Spectrum/ });
@@ -146,11 +165,11 @@ test('Freeze holds the display while the mic keeps running; Save image downloads
   const freeze = page.getByRole('button', { name: 'Freeze' });
   const save = page.getByRole('button', { name: 'Save image' });
   await expect(page.getByTestId('dominant-hz')).toHaveText(/^\d+\.\d Hz$/, { timeout: 10_000 });
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0); // Save only exists while frozen
 
   await freeze.click();
   await expect(freeze).toHaveAttribute('aria-pressed', 'true');
-  await expect(save).toBeEnabled();
+  await expect(save).toBeVisible();
   const levels = page.locator('.an-level-values');
   const before = { pixels: await graphPixels(page), levels: await levels.innerText(), hz: await page.getByTestId('dominant-hz').innerText() };
   await page.waitForTimeout(1500); // the fake mic beeps about once a second: a live display would change
@@ -173,14 +192,13 @@ test('Freeze holds the display while the mic keeps running; Save image downloads
 
   await freeze.click();
   await expect(freeze).toHaveAttribute('aria-pressed', 'false');
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
   await expect.poll(() => graphPixels(page), { intervals: [200], timeout: 10_000 }).not.toBe(before.pixels);
 
   // Stopping ends a freeze.
   await freeze.click();
   await page.getByRole('button', { name: 'Stop' }).click();
-  await expect(freeze).toHaveAttribute('aria-pressed', 'false');
-  await expect(freeze).toBeDisabled();
+  await expect(freeze).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -198,7 +216,7 @@ test('Save image opens the share sheet with the PNG where the Web Share API can 
   await start(page);
   await page.getByRole('radio', { name: 'Scope' }).click();
   await page.getByRole('button', { name: 'Freeze' }).click();
-  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeVisible();
   let downloaded = false;
   page.on('download', () => (downloaded = true));
   await page.getByRole('button', { name: 'Save image' }).click();
@@ -215,7 +233,7 @@ test('the A-weighted level is an uncalibrated estimate until an offset is set; t
   const value = page.getByTestId('dba-value');
   const caption = page.getByTestId('dba-caption');
   await expect(value).toHaveText(/^(−?\d+\.\d|< −100) dBFS\(A\)$/, { timeout: 10_000 });
-  await expect(caption).toContainText('Uncalibrated estimate');
+  await expect(caption).toHaveText('dBFS · uncalibrated');
   // The existing dBFS meter is still there.
   await expect(page.getByRole('meter', { name: 'Input level, dBFS' })).toBeVisible();
 
@@ -226,7 +244,7 @@ test('the A-weighted level is an uncalibrated estimate until an offset is set; t
   for (let i = 0; i < 9; i++) await page.keyboard.press('PageUp'); // +10 dB each
   await expect(offset).toHaveAttribute('aria-valuetext', 'plus 90 decibels');
   await expect(value).toHaveText(/^(\d+\.\d|< \d+) dB\(A\)$/);
-  await expect(caption).toContainText('Estimate: A-weighted level plus your +90 dB offset');
+  await expect(caption).toHaveText('dB(A) · +90 dB offset');
 
   // Calibrate from a reference reading while the beep is sounding.
   await page.getByPlaceholder('e.g. 62').fill('62');
@@ -250,7 +268,7 @@ test('the A-weighted level is an uncalibrated estimate until an offset is set; t
   await page.getByRole('spinbutton', { name: 'Calibration offset' }).focus();
   await page.keyboard.press('Home');
   await expect(page.getByRole('spinbutton', { name: 'Calibration offset' })).toHaveAttribute('aria-valuetext', 'Off, uncalibrated');
-  await expect(page.getByTestId('dba-caption')).toContainText('Uncalibrated estimate');
+  await expect(page.getByTestId('dba-caption')).toHaveText('dBFS · uncalibrated');
   expect(errors).toEqual([]);
 });
 
@@ -264,4 +282,21 @@ test('the level readouts keep updating while the graph is scrolled out of view',
   await expect
     .poll(async () => seen.add(await page.getByTestId('dba-value').innerText()).size, { intervals: [60], timeout: 15_000 })
     .toBeGreaterThan(1); // the beep comes and goes
+});
+
+test('the analyzer fits on an iPhone 14 screen idle, running and frozen', async ({ page }) => {
+  const overflow = () =>
+    page.evaluate(() => {
+      const p = document.querySelector('.panel')!;
+      return { x: p.scrollWidth - p.clientWidth, y: p.scrollHeight - p.clientHeight };
+    });
+  await page.goto('/#analyzer');
+  await page.waitForFunction(() => !!(window as unknown as Win).__pocketAudio);
+  expect(await overflow()).toEqual({ x: 0, y: 0 });
+  await start(page);
+  await expect(page.getByTestId('dominant-note')).toHaveText(/^[A-G]/, { timeout: 10_000 });
+  expect(await overflow()).toEqual({ x: 0, y: 0 });
+  await page.getByRole('button', { name: 'Freeze' }).click();
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeVisible();
+  expect(await overflow()).toEqual({ x: 0, y: 0 });
 });
