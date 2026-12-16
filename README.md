@@ -4,7 +4,7 @@ A lightweight installable web app (PWA) that replaces four separate music apps w
 
 | Tab | Replaces | Does |
 |---|---|---|
-| **Metronome** | Pulse | Sample-accurate click, tap tempo, time signatures, accents, subdivisions, trainers, presets |
+| **Metronome** | Pulse | Sample-accurate click, tap tempo, time signatures (6/8 and 7/8 grouped), accents, subdivisions, trainers, presets |
 | **Tuner** | PanoTuner | Chromatic needle, A4 calibration |
 | **Analyzer** | SonicTools | Log-frequency spectrum, scope, peak hold, dominant note, level meter, dB(A) estimate |
 | ↳ **Tone generator** (Analyzer → More) | Sonic | Tone by frequency or note, drone, sweep, noise |
