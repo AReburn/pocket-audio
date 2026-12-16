@@ -4,14 +4,14 @@
 
 | Branch | Purpose | Deploys |
 |---|---|---|
-| `main` | Released, working app. Only receives merges from `development`. | GitHub Pages, on every push |
-| `development` | Integration branch and the repo's default. All feature work merges here. | — |
+| `main` | Released, working app. Only receives merges from `development`. | Cloudflare Pages production: https://pocket-audio.pages.dev |
+| `development` | Integration branch and the repo's default. All feature work merges here. | Cloudflare Pages preview: https://development.pocket-audio.pages.dev |
 | `feature/<issue>-<slug>` | One issue per branch, cut from `development`. | — |
 | `fix/<issue>-<slug>` | Bug fixes, cut from `development`. | — |
 | `hotfix/<slug>` | Urgent fix for `main`. Merge to `main`, then back into `development`. | — |
 
 ```
-feature/12-tap-tempo ──PR──▶ development ──release PR──▶ main ──▶ Pages
+feature/12-tap-tempo ──PR──▶ development ──release PR──▶ main ──▶ Cloudflare
 ```
 
 ## Workflow
@@ -22,14 +22,17 @@ feature/12-tap-tempo ──PR──▶ development ──release PR──▶ mai
 4. Open a PR into `development` with `Closes #<issue>` in the description. CI must pass.
 5. Squash-merge and delete the branch.
 
+Cloudflare builds only `main` and `development`; feature branches get no preview. To try a change on a phone,
+merge it to `development` and open (or keep installed) the development preview. CI runs on every PR.
+
 ## Releases
 
 When a milestone is complete:
 
 1. Open a PR from `development` into `main` titled `Release vX.Y.Z – <milestone>`.
 2. Merge with a merge commit (not squash) so `main` and `development` share history.
-3. Tag the merge commit on `main`: `git tag vX.Y.Z && git push --tags`.
-4. Pages deploys automatically. Run the real-device checklist in PLAN.md against the deployed build.
+3. Tag the merge commit on `main` (Releases → Draft a new release → tag `vX.Y.Z`, target `main`).
+4. Cloudflare deploys `main` automatically. Run the real-device checklist in PLAN.md against the deployed build.
 
 ## Conventions
 

@@ -2,8 +2,8 @@ import { defineConfig } from 'vitest/config';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// GitHub Pages serves the app from /<repo>/; the deploy workflow sets BASE_PATH.
-const base = process.env.BASE_PATH ?? '/';
+// Cloudflare Pages serves the app from the site root (production and the development preview alike).
+const base = '/';
 
 export default defineConfig({
   base,
