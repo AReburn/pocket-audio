@@ -28,7 +28,7 @@ import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from 
 import { isBarMuted } from '../../audio/scheduler-practice';
 import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
 import { DEFAULT_SETTINGS, getSetting, useSetting } from '../../state/settings';
-import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
+import { AudioPrompt, Disclosure, Segmented, Slider, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { Presets } from './Presets';
 import { Trainers } from './Trainers';
@@ -276,17 +276,10 @@ export function Metronome() {
             onClick={() => setAccent((a) => !a)}
           />
         </div>
-        <button
-          type="button"
-          class="more-button"
-          aria-expanded={moreOpen}
-          aria-controls="metronome-more"
-          onClick={() => setMoreOpen((o) => !o)}
-        >
+        <Disclosure open={moreOpen} controls="metronome-more" onToggle={() => setMoreOpen((o) => !o)}>
           <span>More</span>
           {trainersOn && <span class="more-state">{trainersOn}</span>}
-          <span class="more-chevron" aria-hidden="true" />
-        </button>
+        </Disclosure>
       </div>
 
       {moreOpen && (

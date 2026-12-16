@@ -10,7 +10,7 @@ import { listenStatus, pausedMessage, type ListenStatus } from '../../audio/inte
 import { useMic } from '../../audio/mic';
 import { startPitchDetector, type PitchDetector, type PitchDetectorMode } from '../../audio/worklets/pitchDetector';
 import { useSetting } from '../../state/settings';
-import { AudioPrompt, MicNotice, StatusNote, Stepper } from '../../ui';
+import { AudioPrompt, Disclosure, MicNotice, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { Needle } from './Needle';
 import { formatCents, formatHz, toReading, type TunerReading } from './reading';
@@ -132,16 +132,15 @@ export function Tuner() {
         <button type="button" class={`primary-button${run !== 'off' ? ' running' : ''}`} onClick={toggle}>
           {run !== 'off' ? 'Stop' : 'Start tuner'}
         </button>
-        <button
-          type="button"
+        <Disclosure
           class="tuner-ref"
-          aria-expanded={a4Open}
-          aria-controls="tuner-a4-panel"
-          aria-label={`A4 reference ${a4} Hz`}
-          onClick={() => setA4Open((o) => !o)}
+          open={a4Open}
+          controls="tuner-a4-panel"
+          label={`A4 reference ${a4} Hz`}
+          onToggle={() => setA4Open((o) => !o)}
         >
-          A4 {a4} Hz <span class="tuner-ref-chevron" aria-hidden="true">{a4Open ? '▾' : '▴'}</span>
-        </button>
+          A4 {a4} Hz
+        </Disclosure>
       </div>
     </section>
   );

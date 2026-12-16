@@ -35,7 +35,7 @@ import { useMic } from '../../audio/mic';
 import { levelAtFrequency, logFrequency, logPosition } from '../../dsp/fft';
 import { useSetting } from '../../state/settings';
 import { navigate } from '../index';
-import { AudioPrompt, MicNotice, Segmented, StatusNote, Stepper, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
+import { AudioPrompt, Disclosure, MicNotice, Segmented, StatusNote, Stepper, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
 import { TIME_STEPS_MS, RANGE_STEPS } from '../../dsp/scope';
 import { browserSaveEnv, canvasToBlob, captureFilename, renderCapture, saveImage, type CaptureInfo } from './capture';
@@ -457,15 +457,9 @@ export function Analyzer() {
       </div>
 
       <div class="an-more">
-        <button
-          type="button"
-          class="button an-more-toggle"
-          aria-expanded={moreOpen}
-          aria-controls="an-more-body"
-          onClick={() => setMoreOpen(!moreOpen)}
-        >
-          More <span aria-hidden="true">{moreOpen ? '▴' : '▾'}</span>
-        </button>
+        <Disclosure class="an-more-toggle" open={moreOpen} controls="an-more-body" onToggle={() => setMoreOpen(!moreOpen)}>
+          More
+        </Disclosure>
         {moreOpen && (
           <div id="an-more-body" class="an-more-body">
             <button type="button" class="button an-tone-link" onClick={() => navigate('tone')}>

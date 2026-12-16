@@ -135,8 +135,7 @@
 
 /* Collapsible "More": dB(A) calibration */
 .an-more { display: flex; flex-direction: column; gap: var(--space-3); }
-.an-more-toggle { align-self: flex-start; color: var(--muted); }
-.an-more-toggle[aria-expanded='true'] { color: var(--text); }
+.an-more-toggle { align-self: flex-end; }
 .an-more-body {
   display: flex;
   flex-direction: column;
