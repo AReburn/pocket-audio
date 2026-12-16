@@ -185,8 +185,8 @@ test('presets: save the setup with a name, recall it, delete it, and keep them a
   await expect(page.getByText('No presets yet.')).toBeVisible();
 
   // Set up a song: 6/8, 140 BPM, triplets, beat 2 muted.
-  await page.getByRole('radio', { name: '6/8' }).click();
   await page.getByRole('radio', { name: '3 per beat, triplets' }).click();
+  await page.getByRole('radio', { name: '6/8' }).click();
   await page.getByRole('button', { name: 'Mute beat 2' }).click();
   await page.getByRole('slider', { name: 'Tempo' }).focus();
   await page.keyboard.press('Home'); // 20
@@ -218,7 +218,11 @@ test('presets: save the setup with a name, recall it, delete it, and keep them a
   await jig.click();
   await expect(tempo).toHaveAttribute('aria-valuenow', '140');
   await expect(page.getByRole('radio', { name: '6/8' })).toHaveAttribute('aria-checked', 'true');
+  // /8 meters hide Subdivisions (#67); the recalled value is kept and comes back in a simple meter.
+  await expect(page.getByRole('radiogroup', { name: 'Subdivisions' })).toHaveCount(0);
+  await page.getByRole('radio', { name: '4/4' }).click();
   await expect(page.getByRole('radio', { name: '3 per beat, triplets' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: '6/8' }).click();
   await expect(page.getByRole('button', { name: 'Mute beat 2' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('switch', { name: 'Gap trainer' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.beat-dot')).toHaveCount(6);

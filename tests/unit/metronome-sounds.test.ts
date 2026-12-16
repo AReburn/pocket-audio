@@ -154,3 +154,24 @@ describe('createClickPlayer', () => {
     expect(gains[0]!.connected).toEqual([]);
   });
 });
+
+describe('group accents (#67)', () => {
+  it('gives group starts a voice between the accent and a plain beat, only with the accent on', () => {
+    expect(voiceFor({ index: 3, sub: 0 }, true, 6)).toBe('group');
+    expect(voiceFor({ index: 0, sub: 0 }, true, 6)).toBe('accent');
+    expect(voiceFor({ index: 2, sub: 0 }, true, 7)).toBe('group');
+    expect(voiceFor({ index: 4, sub: 0 }, true, 7)).toBe('group');
+    expect(voiceFor({ index: 1, sub: 0 }, true, 7)).toBe('beat');
+    expect(voiceFor({ index: 3, sub: 0 }, false, 6)).toBe('beat');
+    expect(voiceFor({ index: 3, sub: 1 }, true, 6)).toBe('sub');
+    expect(voiceFor({ index: 2, sub: 0 }, true, 5)).toBe('beat'); // simple meters are unchanged
+    expect(voiceFor({ index: 2, sub: 0 }, true)).toBe('beat');
+  });
+
+  it('is softer than the bar accent and louder than a plain beat', () => {
+    expect(VOICES.group.peak).toBeLessThan(VOICES.accent.peak);
+    expect(VOICES.group.peak).toBeGreaterThan(VOICES.beat.peak);
+    expect(VOICES.group.freq).toBeLessThan(VOICES.accent.freq);
+    expect(VOICES.group.freq).toBeGreaterThan(VOICES.beat.freq);
+  });
+});

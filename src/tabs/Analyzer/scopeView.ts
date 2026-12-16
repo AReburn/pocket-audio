@@ -11,7 +11,7 @@
 import type { CanvasFrame } from '../../ui';
 import { RANGE_STEPS, TIME_STEPS_MS } from '../../dsp/scope';
 import type { SpectrumEngine } from './engine';
-import { COLORS, FONT, Layer, plotArea, type Plot } from './spectrumView';
+import { COLORS, FONT, LABEL_INSET, Layer, plotArea, type Plot } from './spectrumView';
 import { formatMs, formatRange } from './format';
 
 /** Vertical divisions of the time axis. */
@@ -54,7 +54,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number, 
   for (let i = 0; i <= TIME_DIVS; i++) {
     const text = i === TIME_DIVS ? `${formatMs(windowMs)} ms` : formatMs((windowMs * i) / TIME_DIVS);
     ctx.textAlign = i === 0 ? 'left' : i === TIME_DIVS ? 'right' : 'center';
-    const x = i === 0 ? p.left : i === TIME_DIVS ? p.left + p.width : p.left + (i / TIME_DIVS) * p.width;
+    const x = i === 0 ? p.left + LABEL_INSET : i === TIME_DIVS ? p.left + p.width - LABEL_INSET : p.left + (i / TIME_DIVS) * p.width;
     ctx.fillText(text, x, height - 1);
   }
 }

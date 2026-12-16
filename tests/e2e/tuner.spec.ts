@@ -59,7 +59,7 @@ test('listens to the mic, shows a note, and releases the mic when the tab is lef
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await boot(page);
-  await expect(page.getByTestId('tuner-note')).toHaveText('–');
+  await expect(page.getByTestId('tuner-note')).toHaveText('No reading');
 
   await page.getByRole('button', { name: 'Start tuner' }).click();
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
@@ -74,13 +74,50 @@ test('listens to the mic, shows a note, and releases the mic when the tab is lef
   expect(errors).toEqual([]);
 });
 
+test('nothing on the dial is green unless a live note is in tune', async ({ page }) => {
+  await steadyMic(page, 440);
+  await boot(page);
+  const stroke = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el).stroke);
+  const accent = await page.evaluate(() => {
+    const d = document.createElement('i');
+    d.style.color = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    document.body.append(d);
+    return getComputedStyle(d).color;
+  });
+  // Stopped: muted zone and needle, no green border.
+  expect(await stroke('.needle-zone')).not.toBe(accent);
+  expect(await stroke('.needle-hand line')).not.toBe(accent);
+  await expect(page.locator('.tuner-display')).not.toHaveClass(/in-tune/);
+  await expect(page.locator('.needle-gauge')).toHaveClass(/idle/);
+
+  await page.getByRole('button', { name: 'Start tuner' }).click();
+  await expect(page.locator('.tuner-display')).toHaveClass(/in-tune/);
+  expect(await stroke('.needle-zone')).toBe(accent);
+  expect(await stroke('.needle-hand line')).toBe(accent);
+
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.locator('.tuner-display')).not.toHaveClass(/in-tune/);
+  expect(await stroke('.needle-zone')).not.toBe(accent);
+});
+
+test('Start is the only button-styled control and the dial fills the free height', async ({ page }) => {
+  await boot(page);
+  await expect(page.locator('.primary-button')).toHaveCount(1);
+  const [display, start] = await Promise.all([
+    page.locator('.tuner-display').boundingBox(),
+    page.getByRole('button', { name: 'Start tuner' }).boundingBox(),
+  ]);
+  expect(display!.y + display!.height).toBeLessThanOrEqual(start!.y);
+  expect(start!.y - (display!.y + display!.height)).toBeLessThan(24);
+});
+
 test('Stop releases the mic and clears the reading', async ({ page }) => {
   await steadyMic(page, 440);
   await boot(page);
   await page.getByRole('button', { name: 'Start tuner' }).click();
   await expect(page.getByTestId('tuner-note')).toHaveText('A4');
   await page.getByRole('button', { name: 'Stop' }).click();
-  await expect(page.getByTestId('tuner-note')).toHaveText('–');
+  await expect(page.getByTestId('tuner-note')).toHaveText('No reading');
   // The mic is released in an effect cleanup, just after the re-render.
   await expect.poll(() => micState(page)).toEqual({ tab: 'tuner', micUsers: 0, tracks: ['ended'] });
 });
@@ -100,7 +137,7 @@ test('reads a 440 Hz reference as A4 within 1 cent', async ({ page }) => {
   await expect(page.locator('.tuner-display')).not.toHaveClass(/in-tune/);
 });
 
-test('A4 is a quiet pill that opens a 415–466 Hz stepper, applied to the reading and persisted', async ({ page }) => {
+test('A4 is a quiet text control that opens a 415–466 Hz stepper, applied to the reading and persisted', async ({ page }) => {
   await steadyMic(page, 440);
   await boot(page);
   const pill = page.locator('.tuner-ref');

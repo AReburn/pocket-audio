@@ -8,8 +8,9 @@
  * subdivisions.
  */
 import type { Beat } from '../../audio/scheduler';
+import { isGroupStart } from './grouping';
 
-export type Voice = 'accent' | 'beat' | 'sub';
+export type Voice = 'accent' | 'group' | 'beat' | 'sub';
 
 export interface VoiceSpec {
   type: OscillatorType;
@@ -21,9 +22,10 @@ export interface VoiceSpec {
   decay: number;
 }
 
-/** Accent: high and loud. Beat: medium. Subdivision: lower and quiet. */
+/** Accent: high and loud. Group start (#67): between accent and beat. Beat: medium. Subdivision: lower and quiet. */
 export const VOICES: Readonly<Record<Voice, VoiceSpec>> = {
   accent: { type: 'triangle', freq: 1760, peak: 0.9, decay: 0.05 },
+  group: { type: 'triangle', freq: 1397, peak: 0.77, decay: 0.045 },
   beat: { type: 'triangle', freq: 1175, peak: 0.65, decay: 0.04 },
   sub: { type: 'triangle', freq: 880, peak: 0.35, decay: 0.025 },
 };
@@ -35,10 +37,15 @@ const FLOOR = 1e-4;
 /** Shortest decay used when ticks come very fast. */
 const MIN_DECAY_SEC = 0.008;
 
-/** Which voice a tick uses. */
-export function voiceFor(beat: Pick<Beat, 'index' | 'sub'>, accent: boolean): Voice {
+/**
+ * Which voice a tick uses. With `beatsPerBar`, the first beat of each group in
+ * 6/8 and 7/8 gets the softer group accent; it follows the accent switch.
+ */
+export function voiceFor(beat: Pick<Beat, 'index' | 'sub'>, accent: boolean, beatsPerBar?: number): Voice {
   if (beat.sub > 0) return 'sub';
-  return accent && beat.index === 0 ? 'accent' : 'beat';
+  if (!accent) return 'beat';
+  if (beat.index === 0) return 'accent';
+  return beatsPerBar !== undefined && isGroupStart(beat.index, beatsPerBar) ? 'group' : 'beat';
 }
 
 /**
