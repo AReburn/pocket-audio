@@ -28,10 +28,11 @@ import { audibleTime, createScheduler, popDue, type Beat, type Scheduler } from 
 import { isBarMuted } from '../../audio/scheduler-practice';
 import { currentTaps, MAX_BPM, MIN_BPM, tapTempo } from '../../dsp/tempo';
 import { DEFAULT_SETTINGS, getSetting, useSetting } from '../../state/settings';
-import { AudioPrompt, Segmented, Slider, StatusNote, Stepper } from '../../ui';
+import { AudioPrompt, Disclosure, Segmented, Slider, StatusNote, Stepper } from '../../ui';
 import { useTabScope, useWakeLock } from '../lifecycle';
 import { Presets } from './Presets';
 import { Trainers } from './Trainers';
+import { effectiveSubdivisions, groupStarts, isEighthMeter, isGroupStart } from './grouping';
 import { createClickPlayer, voiceFor, type ClickPlayer } from './sounds';
 import './metronome.css';
 
@@ -93,8 +94,11 @@ export function Metronome() {
   const interrupted = useStopOnInterruption(playing, () => setPlaying(false));
 
   const engine = useRef<{ scheduler: Scheduler; player: ClickPlayer } | null>(null);
-  const live = useRef({ accent, subdivisions, gap, speed });
-  live.current = { accent, subdivisions, gap, speed };
+  // In /8 meters each beat is an eighth: the saved subdivisions stay stored but are not played (#67).
+  const eighths = isEighthMeter(beatsPerBar);
+  const playedSubdivisions = effectiveSubdivisions(subdivisions, beatsPerBar);
+  const live = useRef({ accent, subdivisions: playedSubdivisions, beatsPerBar, gap, speed });
+  live.current = { accent, subdivisions: playedSubdivisions, beatsPerBar, gap, speed };
 
   useEffect(() => {
     if (!playing) return;
@@ -104,13 +108,13 @@ export function Metronome() {
     const scheduler = createScheduler(ctx, {
       bpm: getSetting('metronome.bpm'),
       beatsPerBar: getSetting('metronome.beatsPerBar'),
-      subdivisions: getSetting('metronome.subdivisions'),
+      subdivisions: effectiveSubdivisions(getSetting('metronome.subdivisions'), getSetting('metronome.beatsPerBar')),
       muted: getSetting('metronome.mutedBeats'),
       gap: live.current.gap,
       speed: live.current.speed,
       onBeat(beat) {
         const l = live.current;
-        if (!beat.muted) player.play(voiceFor(beat, l.accent), beat.time, 60 / beat.bpm / l.subdivisions);
+        if (!beat.muted) player.play(voiceFor(beat, l.accent, l.beatsPerBar), beat.time, 60 / beat.bpm / l.subdivisions);
         queue.push(beat);
         if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE);
       },
@@ -143,8 +147,8 @@ export function Metronome() {
   }, [bpm]);
 
   useEffect(() => {
-    engine.current?.scheduler.update({ beatsPerBar, subdivisions });
-  }, [beatsPerBar, subdivisions]);
+    engine.current?.scheduler.update({ beatsPerBar, subdivisions: playedSubdivisions });
+  }, [beatsPerBar, playedSubdivisions]);
 
   useEffect(() => {
     engine.current?.scheduler.update({ muted: mutedBeats, gap, speed });
@@ -191,14 +195,15 @@ export function Metronome() {
         {Array.from({ length: beatsPerBar }, (_, i) => {
           const on = pulse?.index === i;
           const muted = mutedBeats.includes(i);
+          const mark = accent ? (i === 0 ? ' accent' : isGroupStart(i, beatsPerBar) ? ' group' : '') : '';
           const cls =
-            `beat-dot${i === 0 && accent ? ' accent' : ''}${muted ? ' muted' : ''}` +
+            `beat-dot${mark}${muted ? ' muted' : ''}` +
             `${on ? ` on${pulse!.muted ? ' silent' : ''}` : ''}`;
           return (
             <button
               key={i}
               type="button"
-              class="beat-hit"
+              class={`beat-hit${i > 0 && groupStarts(beatsPerBar).includes(i) ? ' group-start' : ''}`}
               aria-pressed={muted}
               aria-label={`Mute beat ${i + 1}`}
               onClick={() => setMutedBeats((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i].sort((a, b) => a - b)))}
@@ -256,10 +261,12 @@ export function Metronome() {
       <Segmented label="Time signature" hideLabel options={TIME_SIGNATURES} value={beatsPerBar} onChange={setBeatsPerBar} />
 
       <div class="inline-field subdivisions">
-        <span class="control-label" aria-hidden="true">
-          Subdivisions
+        <span class="control-label" aria-hidden={!eighths}>
+          {eighths ? 'Each dot is an eighth note' : 'Subdivisions'}
         </span>
-        <Segmented label="Subdivisions" hideLabel options={SUBDIVISIONS} value={subdivisions} onChange={setSubdivisions} />
+        {!eighths && (
+          <Segmented label="Subdivisions" hideLabel options={SUBDIVISIONS} value={subdivisions} onChange={setSubdivisions} />
+        )}
       </div>
 
       <div class="inline-field option-row">
@@ -276,17 +283,10 @@ export function Metronome() {
             onClick={() => setAccent((a) => !a)}
           />
         </div>
-        <button
-          type="button"
-          class="more-button"
-          aria-expanded={moreOpen}
-          aria-controls="metronome-more"
-          onClick={() => setMoreOpen((o) => !o)}
-        >
+        <Disclosure open={moreOpen} controls="metronome-more" onToggle={() => setMoreOpen((o) => !o)}>
           <span>More</span>
           {trainersOn && <span class="more-state">{trainersOn}</span>}
-          <span class="more-chevron" aria-hidden="true" />
-        </button>
+        </Disclosure>
       </div>
 
       {moreOpen && (

@@ -27,7 +27,7 @@
  * and remembered. `VIEWS` and `DRAW` are keyed by view id. Both views read the
  * same per-frame engine state, so the readouts and meter work in either.
  */
-import { useSignal } from '@preact/signals';
+import { useComputed, useSignal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { resumeAudio, useAudioState } from '../../audio/context';
 import { listenStatus, pausedMessage } from '../../audio/interruptions';
@@ -35,7 +35,7 @@ import { useMic } from '../../audio/mic';
 import { levelAtFrequency, logFrequency, logPosition } from '../../dsp/fft';
 import { useSetting } from '../../state/settings';
 import { navigate } from '../index';
-import { AudioPrompt, MicNotice, Segmented, StatusNote, Stepper, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
+import { AudioPrompt, Disclosure, MicNotice, Segmented, StatusNote, Stepper, clamp, useCanvas, type CanvasFrame, type SegmentedOption } from '../../ui';
 import { FFT_SIZE, MAX_HZ, METER_FLOOR_DB, MIN_DB, MIN_HZ, SMOOTHING, SpectrumEngine } from './engine';
 import { TIME_STEPS_MS, RANGE_STEPS } from '../../dsp/scope';
 import { browserSaveEnv, canvasToBlob, captureFilename, renderCapture, saveImage, type CaptureInfo } from './capture';
@@ -130,6 +130,16 @@ export function Analyzer() {
   const peakText = useSignal(NONE);
   const dbaText = useSignal(NONE);
   const cursorText = useSignal('');
+  /** Nothing to show in the level section until there are readings. */
+  const levelsHidden = useSignal(true);
+  /** True while the dominant frequency has a value; the note column and its A4 caption follow it. */
+  const hasNote = useSignal(false);
+  // Derived from signals, so binding them below doesn't re-render the component on every reading.
+  const noReading = useComputed(() => dominantHz.value === NONE);
+  const hzClass = useComputed(() => (noReading.value ? 'an-hz empty' : 'an-hz'));
+  const a4Class = useComputed(() => (hasNote.value ? 'an-label an-a4' : 'an-label an-a4 idle'));
+  const noteClass = useComputed(() => (hasNote.value ? 'an-note' : 'an-note idle'));
+  const noReadingText = useComputed(() => (noReading.value ? 'No reading' : ''));
   const meter = useRef<HTMLDivElement>(null);
   const rmsBar = useRef<HTMLDivElement>(null);
   const peakTick = useRef<HTMLDivElement>(null);
@@ -178,11 +188,14 @@ export function Analyzer() {
       dominantHz.value = formatHz(engine.dominant.hz);
       dominantNote.value = note;
       dominantCents.value = cents;
+      hasNote.value = true;
     } else {
+      hasNote.value = false;
       dominantHz.value = NONE;
       dominantNote.value = '';
       dominantCents.value = '';
     }
+    levelsHidden.value = !on;
     rmsText.value = on ? formatDbAbove(engine.rmsDb, METER_FLOOR_DB, 'dBFS') : NONE;
     peakText.value = on ? formatDbAbove(engine.heldPeakDb, METER_FLOOR_DB, 'dBFS') : NONE;
     dbaText.value = on ? formatLevelA(engine.dbaDb, calibrationDb, METER_FLOOR_DB) : NONE;
@@ -372,18 +385,19 @@ export function Analyzer() {
       {mic.error && <MicNotice error={mic.error} onRetry={mic.retry} />}
 
       <div class="an-readout">
-        <div>
-          <div class="an-label">Dominant frequency</div>
-          <div class="an-hz" data-testid="dominant-hz">
-            {dominantHz}
-          </div>
+        <div class="an-label">Dominant frequency</div>
+        <div class={a4Class}>
+          A4 = {a4} Hz
         </div>
-        <div class="an-note">
+        <div class={hzClass}>
+          <span data-testid="dominant-hz">{dominantHz}</span>
+          <span class="visually-hidden">{noReadingText}</span>
+        </div>
+        <div class={noteClass}>
           <span class="an-note-name" data-testid="dominant-note">
             {dominantNote}
           </span>
           <span class="an-cents">{dominantCents}</span>
-          <div class="an-label">A4 = {a4} Hz</div>
         </div>
       </div>
 
@@ -392,7 +406,7 @@ export function Analyzer() {
           {run === 'off' ? 'Start' : run === 'starting' ? 'Starting…' : 'Stop'}
         </button>
         <Segmented class="an-view" label="View" hideLabel options={VIEWS} value={view} onChange={setView} />
-        <button type="button" class="toggle-button an-freeze" aria-pressed={frozen} disabled={!live && !frozen} onClick={toggleFreeze}>
+        <button type="button" class="toggle-button an-freeze" aria-pressed={frozen} hidden={!live && !frozen} onClick={toggleFreeze}>
           Freeze
         </button>
       </div>
@@ -414,13 +428,15 @@ export function Analyzer() {
           <p class="an-cursor" data-testid="cursor-readout">
             {cursorText}
           </p>
-          <button type="button" class="button an-save" aria-label="Save image" disabled={!frozen} onClick={save}>
-            Save
-          </button>
+          {frozen && (
+            <button type="button" class="button an-save" aria-label="Save image" onClick={save}>
+              Save
+            </button>
+          )}
         </div>
       </div>
 
-      <div class="an-level">
+      <div class="an-level" hidden={levelsHidden}>
         <div class="an-level-head">
           <span class="an-label">Level</span>
           <span class="an-level-values">
@@ -445,27 +461,19 @@ export function Analyzer() {
         </div>
         <div class="an-dba" role="group" aria-label="A-weighted level estimate">
           <span class="an-label">A-weighted estimate</span>
-          <span class="an-dba-value" data-testid="dba-value">
-            {dbaText}
+          <span class="an-dba-value">
+            <span class="an-dba-tag" data-testid="dba-caption">
+              {calibrationDb > 0 ? `dB(A) · +${calibrationDb} dB offset` : 'dBFS · uncalibrated'}
+            </span>
+            <span data-testid="dba-value">{dbaText}</span>
           </span>
         </div>
-        <p class="an-caption" data-testid="dba-caption">
-          {calibrationDb > 0
-            ? `Estimate: A-weighted level plus your +${calibrationDb} dB offset. dBFS is relative to digital full scale.`
-            : 'Uncalibrated estimate: dBFS is relative to digital full scale, not SPL. Set an offset under More for dB(A).'}
-        </p>
       </div>
 
       <div class="an-more">
-        <button
-          type="button"
-          class="button an-more-toggle"
-          aria-expanded={moreOpen}
-          aria-controls="an-more-body"
-          onClick={() => setMoreOpen(!moreOpen)}
-        >
-          More <span aria-hidden="true">{moreOpen ? '▴' : '▾'}</span>
-        </button>
+        <Disclosure class="an-more-toggle" open={moreOpen} controls="an-more-body" onToggle={() => setMoreOpen(!moreOpen)}>
+          More
+        </Disclosure>
         {moreOpen && (
           <div id="an-more-body" class="an-more-body">
             <button type="button" class="button an-tone-link" onClick={() => navigate('tone')}>
@@ -487,7 +495,8 @@ export function Analyzer() {
             )}
             <h2 class="an-more-title">dB(A) calibration</h2>
             <p class="an-caption">
-              Hold a reference sound level meter beside the phone and play a steady sound. Enter its dB(A) reading below, or adjust the
+              The A-weighted level is an estimate: dBFS is relative to digital full scale, not sound pressure, so it reads dB(A) only
+              once you set an offset below. Hold a reference sound level meter beside the phone and play a steady sound. Enter its dB(A) reading below, or adjust the
               offset until the A-weighted level above matches. Phone microphones differ and may adjust their own gain, so the result stays
               an estimate.
             </p>

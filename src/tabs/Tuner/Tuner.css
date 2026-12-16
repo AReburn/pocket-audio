@@ -77,20 +77,14 @@
 .tuner-actions { display: flex; }
 .tuner-actions .primary-button { flex: 1; }
 
-.tuner-ref {
-  display: inline-flex;
-  align-items: center;
+/* A4 reference: the shared Disclosure, restyled as a quiet text control inside the dial card (#65). */
+.disclosure.tuner-ref {
   min-height: 44px;
   padding: 0 var(--space-3);
   border: 0;
   background: transparent;
   color: var(--muted);
-  font: inherit;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  touch-action: manipulation;
 }
-.tuner-ref[aria-expanded='true'] { color: var(--text); }
+.disclosure.tuner-ref[aria-expanded='true'] { color: var(--text); }

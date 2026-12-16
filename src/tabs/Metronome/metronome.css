@@ -34,14 +34,22 @@
   background: var(--surface);
 }
 
-.beat-dot.accent { border-color: var(--accent); }
+/* Accent by shape, not colour (#63): the bar's first beat has a thick ring and a filled centre,
+   a group's first beat (6/8, 7/8; #67) a medium ring. Green is only for the beat sounding now. */
+.beat-dot.accent {
+  border: 4px solid var(--text);
+  background: radial-gradient(circle, var(--text) 0 26%, transparent 29%), var(--surface);
+}
+.beat-dot.group { border: 3px solid var(--text); }
+
+/* Groups are spaced apart: 6/8 reads ●●● ●●●, 7/8 ●● ●● ●●●. */
+.beat-hit.group-start { margin-left: 10px; }
 
 /* Muted beats: a dashed, empty ring, so the state doesn't rely on colour alone. */
 .beat-dot.muted { border-style: dashed; border-color: var(--border-strong); background: none; opacity: 0.8; }
 /* A silent beat (muted or in a silent bar) still lights, as a bright outline, so you can keep counting. */
 .beat-dot.on.silent { border-color: var(--text); background: none; }
-.beat-dot.on { border-color: var(--text); background: var(--text); animation: beat-flash 160ms ease-out; }
-.beat-dot.on.accent { border-color: var(--accent); background: var(--accent); }
+.beat-dot.on { border-color: var(--accent); background: var(--accent); animation: beat-flash 160ms ease-out; }
 
 @keyframes beat-flash {
   from { transform: scale(1.3); }
@@ -107,36 +115,7 @@
 .accent-group { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .accent-group .control-label { margin: 0; color: var(--text); font-size: var(--text-sm); }
 
-.more-button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-h);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
 .more-state { color: var(--accent); font-size: var(--text-xs); }
-
-.more-chevron {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-2px) rotate(45deg);
-  transition: transform 150ms;
-}
-
-.more-button[aria-expanded='true'] .more-chevron { transform: translateY(2px) rotate(225deg); }
 
 .more { display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-3); }
 

@@ -72,3 +72,34 @@ test.describe('reduced motion', () => {
     expect(await hand.evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThan(0.001);
   });
 });
+
+// #68: the slider track runs the full content width, in line with the rows around it.
+test('the metronome slider track lines up with the stepper row above it', async ({ page }) => {
+  await page.goto('/#metronome');
+  await page.waitForSelector('.tabbar');
+  const track = await page.locator('.slider-track').first().boundingBox();
+  const row = await page.locator('.stepper-row').first().boundingBox();
+  expect(Math.abs(track!.x - row!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(track!.x + track!.width - (row!.x + row!.width))).toBeLessThanOrEqual(1);
+});
+
+// #62: one expander look, with the chevron down when closed and up when open.
+test('the Metronome, Analyzer and Tuner expanders share one Disclosure', async ({ page }) => {
+  const sizes: string[] = [];
+  for (const [hash, name] of [['#metronome', /^More/], ['#analyzer', /^More/], ['#tuner', /^A4/]] as const) {
+    await page.goto(`/${hash}`);
+    await page.waitForSelector('.tabbar');
+    const btn = page.getByRole('button', { name });
+    await expect(btn).toHaveClass(/disclosure/);
+    const chevron = btn.locator('svg.disclosure-chevron');
+    await expect(chevron).toHaveCount(1);
+    const box = (await chevron.boundingBox())!;
+    sizes.push(`${box.width}x${box.height}`);
+    const rotation = () => chevron.evaluate((el) => getComputedStyle(el).transform);
+    expect(await rotation()).toBe('none');
+    await btn.click();
+    await expect(btn).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(rotation).toBe('matrix(-1, 0, 0, -1, 0, 0)');
+  }
+  expect(new Set(sizes).size).toBe(1);
+});

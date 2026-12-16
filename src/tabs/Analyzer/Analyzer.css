@@ -35,15 +35,18 @@
 
 .an-label { color: var(--muted); font-size: var(--text-xs); }
 
-/* Dominant frequency and note */
+/* Dominant frequency and note: two columns, captions on one row and values on the next, so baselines line up. */
 .an-readout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
   column-gap: var(--space-3);
-  min-height: 62px;
 }
+
+.an-readout > * { min-height: calc(34rem / 17 * 1.15); }
+.an-readout > .an-label { min-height: 0; }
+.an-a4 { text-align: right; }
+.an-a4.idle, .an-note.idle { visibility: hidden; } /* the note column appears with a reading; its space stays */
 
 .an-hz {
   font-size: calc(34rem / 17);
@@ -53,7 +56,10 @@
   white-space: nowrap;
 }
 
-.an-note { margin-left: auto; text-align: right; }
+/* No reading: a muted placeholder at the same line height, so nothing moves when a value arrives. */
+.an-hz.empty { color: var(--muted); font-size: var(--text-lg); font-weight: 400; }
+
+.an-note { text-align: right; line-height: 1.15; }
 .an-note-name { font-size: calc(26rem / 17); font-weight: 600; }
 .an-cents {
   display: inline-block;
@@ -130,13 +136,14 @@
 }
 
 /* A-weighted level */
+.an-dba .an-label { white-space: nowrap; }
 .an-dba { display: flex; align-items: baseline; justify-content: space-between; column-gap: var(--space-2); margin-top: var(--space-2); }
 .an-dba-value { font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.an-dba-tag { display: block; color: var(--muted); font-size: var(--text-2xs); font-weight: 400; text-align: right; }
 
 /* Collapsible "More": dB(A) calibration */
 .an-more { display: flex; flex-direction: column; gap: var(--space-3); }
-.an-more-toggle { align-self: flex-start; color: var(--muted); }
-.an-more-toggle[aria-expanded='true'] { color: var(--text); }
+.an-more-toggle { align-self: flex-end; }
 .an-more-body {
   display: flex;
   flex-direction: column;
@@ -171,6 +178,8 @@
 }
 
 /* Cursor readout with Save beside it (Save works on a frozen frame). */
-.an-under { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.an-under { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; margin-top: var(--space-1); }
 .an-under .an-cursor { flex: 1; min-width: 0; margin: 0 2px; }
 .an-under .an-save { flex: none; min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-sm); }
+
+.analyzer [hidden] { display: none !important; }
