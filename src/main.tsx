@@ -17,6 +17,22 @@ document.addEventListener(
   { passive: false },
 );
 
+/**
+ * #57: in the installed app, iOS 26 can make the page shorter than the screen, ending above the home indicator. The
+ * strip below it is painted in the tab bar's colour (styles.css), so the bar's safe-area padding would only add a
+ * second blank band; drop it when the page already ends a home-indicator's height or more above the screen bottom.
+ * Self-correcting: once iOS sizes the page to the full screen, the gap is 0 and the padding comes back.
+ */
+function syncTabbarInset() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
+  const portrait = innerHeight > innerWidth;
+  const gap = standalone && portrait ? screen.height - innerHeight : 0;
+  if (gap >= 20) document.documentElement.style.setProperty('--tabbar-inset', '0px');
+  else document.documentElement.style.removeProperty('--tabbar-inset');
+}
+syncTabbarInset();
+addEventListener('resize', syncTabbarInset);
+
 render(<App />, document.getElementById('app')!);
 
 // Test-only hook for the Playwright suite; a separate chunk that is never loaded unless the flag is set.
